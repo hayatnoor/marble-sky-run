@@ -11,11 +11,16 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
 <style>
 *{box-sizing:border-box;min-width:0}
+/* the notch and home bar, seen from the picture; these move when the screen lock turns the page back */
+html{--st:env(safe-area-inset-top);--sr:env(safe-area-inset-right);--sb:env(safe-area-inset-bottom);--sl:env(safe-area-inset-left);}
+body[data-turn='90']{--st:env(safe-area-inset-right);--sr:env(safe-area-inset-bottom);--sb:env(safe-area-inset-left);--sl:env(safe-area-inset-top);}
+body[data-turn='180']{--st:env(safe-area-inset-bottom);--sr:env(safe-area-inset-left);--sb:env(safe-area-inset-top);--sl:env(safe-area-inset-right);}
+body[data-turn='270']{--st:env(safe-area-inset-left);--sr:env(safe-area-inset-top);--sb:env(safe-area-inset-right);--sl:env(safe-area-inset-bottom);}
 html,body{height:100%;touch-action:none}
 #card,#shop,#lvls,#race{touch-action:pan-y}
 body{margin:0;color-scheme:light;background:linear-gradient(#1583d1,#8fdcf0 60%,#ffe2b5);color:#16314f;font:500 16px/1.4 Fredoka,"Trebuchet MS",sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
-#hud{position:fixed;inset:0 0 auto;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left));display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;pointer-events:none}
+#hud{position:fixed;inset:0 0 auto;padding:max(12px,var(--st)) max(16px,var(--sr)) 12px max(16px,var(--sl));display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;pointer-events:none}
 #time{font-size:30px;line-height:1;font-weight:600;font-variant-numeric:tabular-nums;color:#fff;text-shadow:0 2px 0 #0b4a7c;min-width:72px}
 #coins{color:#fff;text-shadow:0 1px 0 #0b4a7c;display:flex;align-items:center;gap:6px;margin-top:4px}
 #coins::before{content:"";width:14px;height:14px;border-radius:50%;background:#ffc928;border:2px solid #c98a00}
@@ -25,11 +30,11 @@ body{margin:0;color-scheme:light;background:linear-gradient(#1583d1,#8fdcf0 60%,
 button{font:inherit;font-weight:600;border:0;border-radius:999px;min-height:44px;padding:8px 18px;cursor:pointer;background:#e4eef7;color:#16314f;pointer-events:auto;white-space:nowrap}
 button:focus-visible{outline:3px solid #ff4d5e;outline-offset:2px}
 #menu,#flat{background:#fff}
-#flat{position:fixed;left:max(16px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));padding:4px 16px 4px 5px;display:flex;align-items:center;gap:10px}
+#flat{position:fixed;left:max(16px,var(--sl));bottom:max(16px,var(--sb));padding:4px 16px 4px 5px;display:flex;align-items:center;gap:10px}
 #level{width:40px;height:40px;border-radius:50%;background:#c9e265;border:3px solid #16314f;position:relative}
 #level i{position:absolute;left:10px;top:10px;width:14px;height:14px;border-radius:50%;background:#f8ffdc;border:2px solid #16314f}
 #toast{position:fixed;left:0;right:0;top:22%;text-align:center;font-size:30px;font-weight:600;color:#fff;text-shadow:0 2px 0 #0b4a7c;pointer-events:none;opacity:0;transition:opacity .25s}
-#card,#shop,#lvls,#race{position:fixed;inset:0;margin:auto;width:min(88%,350px);height:max-content;max-height:calc(94% - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:auto;background:#fff;border-radius:22px;padding:22px;text-align:center;box-shadow:0 10px 0 #0b4a7c}
+#card,#shop,#lvls,#race{position:fixed;inset:0;margin:auto;width:min(88%,350px);height:max-content;max-height:calc(94% - var(--st) - var(--sb));overflow:auto;background:#fff;border-radius:22px;padding:22px;text-align:center;box-shadow:0 10px 0 #0b4a7c}
 h1,#shop h2,#lvls h2,#race h2{margin:0 0 6px;font-size:32px;line-height:1.05;font-weight:600}
 #card p{margin:0 0 14px}
 #lvls .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:12px}
@@ -114,7 +119,10 @@ let input='none', listening=false, gotTilt=null, lastPose='';
 let base=null;          // how the player holds the phone: {pitch, roll}
 let cal=null;           // a calibration in progress: {s: recent readings, from, done}
 const angle=()=>screen.orientation?.angle ?? window.orientation ?? 0;
-const pose=()=>[Math.min(screen.width,screen.height),Math.max(screen.width,screen.height),angle()].join('x');
+const panel=()=>Math.min(screen.width,screen.height)+'x'+Math.max(screen.width,screen.height);
+// While a run is locked, both the steering and the picture keep the rotation it started with (see fitScreen).
+let lock=null;          // {a: screen angle, panel, tall}
+const pose=()=>panel()+'x'+(lock?lock.a:angle());
 // Some devices report motion on axes a quarter turn or more away from the screen.
 // Calibration works out the extra turn and remembers it for each screen and rotation.
 const turns={};
@@ -133,7 +141,7 @@ function onTilt(e){
   if(e.beta==null||e.gamma==null)return;
   const b=e.beta*Math.PI/180, c=e.gamma*Math.PI/180, p=pose();
   // which way gravity points: x across the screen, y down the screen, z into it
-  const g=spin({x:Math.cos(b)*Math.sin(c),y:Math.sin(b),z:Math.cos(b)*Math.cos(c)},angle());
+  const g=spin({x:Math.cos(b)*Math.sin(c),y:Math.sin(b),z:Math.cos(b)*Math.cos(c)},lock?lock.a:angle());
   input='tilt'; if(gotTilt){gotTilt(true);gotTilt=null}
   if(p!==lastPose){lastPose=p;base=null;if(cal){cal.s=[];cal.best=null}else if(mode==='play')steady()}   // turned or unfolded mid-run
   if(cal){measure(g,p);return}
@@ -816,9 +824,27 @@ function aim(k){
   eye.lerp(wantE,k); look.lerp(wantL,Math.min(1,k*1.3)); cam.position.copy(eye); cam.lookAt(look);
 }
 const snapCam=()=>aim(1);
+let stageW=innerWidth, stageH=innerHeight;
 function size(){
-  const w=innerWidth,h=innerHeight; gl.setPixelRatio(Math.min(devicePixelRatio||1,2)); gl.setSize(w,h,false);
+  const w=stageW,h=stageH; gl.setPixelRatio(Math.min(devicePixelRatio||1,2)); gl.setSize(w,h,false);
   cam.aspect=w/h; cam.fov=clamp(2*Math.atan(Math.tan(.42)/cam.aspect)*180/Math.PI,52,80); cam.updateProjectionMatrix();
+}
+// iPhones do not let a page lock the screen's rotation. So during a tilt run, when the phone turns the page,
+// the page is turned back by the same amount and the course stays put. Menus, folding and unfolding release it.
+let fitted='', oddSince=0;
+function fitScreen(now){
+  const w=innerWidth, h=innerHeight, a=angle(), menu=['card','shop','lvls','race'].some(id=>!$(id).hidden);
+  if(lock&&(menu||!listening||lock.panel!==panel()||!['play','steady','won'].includes(mode)))lock=null;
+  if(!lock&&listening&&!menu&&mode==='play')lock={a,panel:panel(),tall:h>w};
+  let turn=lock?(lock.a-a+720)%360:0; const side=turn%180!==0;
+  if(lock&&((side?w>h:h>w)!==lock.tall)){   // angle and size change at slightly different moments; if they never agree, let go
+    if(!oddSince)oddSince=now; if(now-oddSince<700)return; lock=null; turn=0;
+  }
+  oddSince=0; const id=[turn,w,h].join(); if(id===fitted)return; fitted=id;
+  const b=document.body, quarter=turn===90||turn===270; stageW=quarter?h:w; stageH=quarter?w:h;
+  b.dataset.turn=turn;
+  b.style.cssText=turn?`position:absolute;left:0;top:0;width:${stageW}px;height:${stageH}px;transform-origin:0 0;transform:translate(${turn===270?0:w}px,${turn===90?0:h}px) rotate(${turn}deg)`:'';
+  size();
 }
 const SUN=V(-9,26,8);
 function render(dt){
@@ -854,18 +880,19 @@ function frame(now){
   const dt=Math.min(.05,Math.max(0,(now-last)/1000)); last=now;
   if(mode==='steady'&&cal&&now-cal.from>3000){const d=cal.done;cal=null;d()}   // no readings arrived: carry on
   if(race)raceFrame(now,dt);
+  fitScreen(now);
   if(mode==='play'){ if(input!=='tilt'||!listening)handTilt(dt); for(acc+=dt;acc>=STEP&&mode==='play';acc-=STEP)step(STEP); }
   else if(mode==='won'){ // coast to a stop past the arch
     tilt.x=tilt.y=0; clock+=dt; v.x*=1-2*dt; v.z*=1-1.6*dt; v.y=0; p.addScaledVector(v,dt); const over=ahead(goal)-8.1; if(over>0){p.x+=Math.sin(goal.yaw)*over;p.z+=Math.cos(goal.yaw)*over} }
   if(mode==='play'||mode==='won')aim(1-Math.exp(-dt*7));
   render(dt); requestAnimationFrame(frame);
 }
-addEventListener('resize',size); size(); build(clamp(Math.round(+saved('marble-run-level'))||1,1,LEVELS.length)-1); marks(); reset(); snapCam();
+addEventListener('resize',()=>fitScreen(performance.now())); fitScreen(0); build(clamp(Math.round(+saved('marble-run-level'))||1,1,LEVELS.length)-1); marks(); reset(); snapCam();
 $('ct').textContent=level?'Level '+(level+1):'Marble sky run';
 $('go').disabled=false; $('go').textContent='Start'; requestAnimationFrame(frame);
 // arriving from a shared link
 { const code=cleanCode(new URLSearchParams(location.search).get('race')); if(code&&!window.claude){$('rcode').value=code;openRace();$('rt').textContent='Join the race';$('rp').textContent='You have been invited. Add your name and tap Join.'} }
-window.marbleRun={get race(){return race},marble,get passed(){return passed},p,v,tilt,step,get solids(){return solids},get trail(){return trail},get path(){return path},get goal(){return goal},prog:()=>prog,head:()=>head,courseAt,get checks(){return checks},get coins(){return coins},clock:()=>clock,pickLevel,mode:()=>mode,info:()=>({time,falls,got,at}),surfY:()=>low,setSpeed:i=>{speed=i}};
+window.marbleRun={get lock(){return lock},get race(){return race},marble,get passed(){return passed},p,v,tilt,step,get solids(){return solids},get trail(){return trail},get path(){return path},get goal(){return goal},prog:()=>prog,head:()=>head,courseAt,get checks(){return checks},get coins(){return coins},clock:()=>clock,pickLevel,mode:()=>mode,info:()=>({time,falls,got,at}),surfY:()=>low,setSpeed:i=>{speed=i}};
 }
 }
 </script></body></html>
