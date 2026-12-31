@@ -135,24 +135,30 @@ function onTilt(e){
   // which way gravity points: x across the screen, y down the screen, z into it
   const g=spin({x:Math.cos(b)*Math.sin(c),y:Math.sin(b),z:Math.cos(b)*Math.cos(c)},angle());
   input='tilt'; if(gotTilt){gotTilt(true);gotTilt=null}
-  if(p!==lastPose){lastPose=p;base=null;if(cal)cal.s=[];else if(mode==='play')steady();else if(mode==='count')cal={s:[],from:performance.now(),done(){}}}   // turned or unfolded mid-run
+  if(p!==lastPose){lastPose=p;base=null;if(cal){cal.s=[];cal.best=null}else if(mode==='play')steady()}   // turned or unfolded mid-run
   if(cal){measure(g,p);return}
   if(!base)return;
   const h=hold_(spin(g,extraTurn(p))); tilt.x=soft(h.roll-base.roll); tilt.y=soft(wrap(h.pitch-base.pitch));
 }
 // One steady moment sets both the centre and the direction. In any comfortable grip the top of the screen
 // is higher than the bottom, so gravity's pull across the glass shows which way is down the screen.
+// A tap jolts the phone and people settle into their grip afterwards, so readings only count once cal.skip has passed.
+// In a race, cal.until is the start: the grip is taken from the last steady moment before it, not the first.
+const average=s=>{const m={}; for(const k of ['x','y','z'])m[k]=s.reduce((a,o)=>a+o[k],0)/s.length; return m};
 function measure(g,p){
-  const now=performance.now(), s=cal.s; s.push({...g,t:now}); while(now-s[0].t>380)s.shift();
+  const now=performance.now(), s=cal.s; cal.pose=p; if(now-cal.from<cal.skip)return;
+  s.push({...g,t:now}); while(now-s[0].t>380)s.shift();
   const range=k=>Math.max(...s.map(o=>o[k]))-Math.min(...s.map(o=>o[k]));
-  const still=now-s[0].t>300&&range('x')<.045&&range('y')<.045&&range('z')<.045;
-  if(!still&&now-cal.from<1800)return;
-  const m={}; for(const k of ['x','y','z'])m[k]=s.reduce((a,o)=>a+o[k],0)/s.length;
-  const ax=Math.abs(m.x), ay=Math.abs(m.y);
-  if(Math.hypot(m.x,m.y)>.26&&Math.max(ax,ay)>1.6*Math.min(ax,ay)){   // held too flat or askew to tell: keep what we know
-    const t=(Math.round(Math.atan2(-m.x,m.y)/(Math.PI/2))*90+360)%360;
-    if(t!==extraTurn(p)){turns[p]=t;store('tilt-maze-turn-'+p,t)}
-  }
+  const still=now-s[0].t>300&&range('x')<.035&&range('y')<.035&&range('z')<.035;
+  if(cal.until){ if(still&&(now<cal.until-450||!cal.best))cal.best=average(s); return }   // people lean forward just before "Go", so ignore the last moment
+  if(still||now-cal.from>cal.skip+1800)settle(average(s),p);
+}
+function settle(m,p){
+  const ax=Math.abs(m.x), ay=Math.abs(m.y), tilted=Math.hypot(m.x,m.y), clearCut=Math.max(ax,ay)/Math.max(.001,Math.min(ax,ay));
+  const t=(Math.round(Math.atan2(-m.x,m.y)/(Math.PI/2))*90+360)%360, same=t===extraTurn(p);
+  // held too flat or leaning, it is easy to misread which way is down, so changing direction needs a plain, upright grip
+  if(!same&&tilted>.42&&clearCut>2.2)turns[p]=t;
+  if(tilted>.42&&clearCut>2.2)store('tilt-maze-turn-'+p,turns[p]);
   base=hold_(spin(m,extraTurn(p))); const done=cal.done; cal=null; done();
 }
 // On claude.ai the page must ask the viewer before the browser delivers motion events.
@@ -574,7 +580,7 @@ function win(){
 let told=false, retried=false;
 function resume(){ if(mode!=='pause'){reset();snapCam()} tilt.x=tilt.y=0;$('card').hidden=true;if(listening)steady();else mode='play';$('go').blur();try{navigator.wakeLock?.request('screen').catch(()=>{})}catch{} }
 // hold the marble still until the phone is steady, then centre on that grip and go
-function steady(){ mode='steady'; tilt.x=tilt.y=0; clearTimeout(toastT); $('toast').textContent='Hold steady'; $('toast').style.opacity=1; cal={s:[],from:performance.now(),done(){mode='play';toast('Go')}} }
+function steady(skip=650){ mode='steady'; tilt.x=tilt.y=0; clearTimeout(toastT); $('toast').textContent='Hold steady'; $('toast').style.opacity=1; cal={s:[],from:performance.now(),skip,done(){mode='play';toast('Go')}} }
 function pause(){
   if(race){ if(mode==='play'||mode==='steady'){mode='pause';cal=null;$('toast').style.opacity=0} if(mode!=='count')openRace(); return }
   if(mode!=='play'&&mode!=='steady')return; mode='pause'; cal=null; $('toast').style.opacity=0; card('Paused','Carry on, or change the settings below.','Continue') }
@@ -590,7 +596,7 @@ $('go').onclick=async()=>{
       :'On a phone, open this page in Safari or Chrome rather than inside an app. Here, drag up to roll forward or use the arrow keys.','Play without tilt'); }
 };
 $('menu').onclick=pause; $('again').onclick=()=>{mode='ready';resume()};
-$('flat').onclick=()=>{if(listening&&mode==='play')steady();$('flat').blur()};
+$('flat').onclick=()=>{if(listening&&mode==='play')steady(250);$('flat').blur()};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 
 // ================= racing friends =================
@@ -715,7 +721,7 @@ function countdown(){
   speed=race.speed; build(race.level); marks(); race.myT=0; race.running=true; clearGhosts();
   for(const q of race.players){q.net=null;q.g=0}
   mode='count'; tilt.x=tilt.y=0; reset(); snapCam(); race.go=performance.now()+3300; race.shown=''; time=0;
-  if(listening)cal={s:[],from:performance.now(),done(){}};   // settle on the player's grip while the numbers run
+  if(listening){base=null;cal={s:[],from:performance.now(),skip:500,until:race.go,done(){}}}   // settle on the player's grip while the numbers run
   try{navigator.wakeLock?.request('screen').catch(()=>{})}catch{}
 }
 function crossLine(){
@@ -745,8 +751,8 @@ function ghost(q){
 const gt=V(), gd=V();
 function raceFrame(now,dt){
   if(mode==='count'){
-    const left=race.go-now, t=left>3000?'Get ready':left>0?String(Math.ceil(left/1000)):'';
-    if(left<=0){mode='play';cal=null;hold=0;toast('Go!');if(listening&&!base)steady()}
+    const left=race.go-now, t=left>3000?'Hold steady':left>0?String(Math.ceil(left/1000)):'';
+    if(left<=0){mode='play';hold=0;toast('Go!');if(cal){const m=cal.best||(cal.s.length&&average(cal.s));if(m)settle(m,cal.pose);else cal=null} if(listening&&!base)steady(0)}
     else if(t!==race.shown){race.shown=t;clearTimeout(toastT);$('toast').textContent=t;$('toast').style.opacity=1}
   }else if(race.running)time=Math.max(0,(now-race.go)/1000);
   if(race.phase!=='race'&&mode!=='won')return;
