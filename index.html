@@ -1,15 +1,20 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Marble sky run</title>
-<meta name="claude:search" content="A 3D rolling-ball obstacle course played by tilting a phone. A chase camera sits above and behind a glass marble as it rolls along a floating track in the sky, past sliding blocks, jumps, spinning bars, stompers and swinging hammers to a finish arch. Ten levels get steadily harder, with coins, best times and five marble speeds. Dragging or arrow keys work without a tilt sensor. Similar to Going Balls; also called a marble run or ball balance game.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="claude:search" content="A 3D rolling-ball obstacle course played by tilting a phone. A chase camera sits above and behind a glass marble as it rolls along a floating track in the sky, past sliding blocks, jumps, spinning bars, stompers and swinging hammers to a finish arch. Ten levels get steadily harder, with coins, best times, five speeds and a choice of marble styles. Dragging or arrow keys work without a tilt sensor. Similar to Going Balls; also called a marble run or ball balance game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Marble Run">
+<meta name="theme-color" content="#1583d1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
 <style>
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;color-scheme:light;background:linear-gradient(#1583d1,#8fdcf0 60%,#ffe2b5);color:#16314f;font:500 16px/1.4 Fredoka,"Trebuchet MS",sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
-#hud{position:fixed;inset:0 0 auto;padding:12px 16px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;pointer-events:none}
+#hud{position:fixed;inset:0 0 auto;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left));display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;pointer-events:none}
 #time{font-size:30px;line-height:1;font-weight:600;font-variant-numeric:tabular-nums;color:#fff;text-shadow:0 2px 0 #0b4a7c;min-width:72px}
 #coins{color:#fff;text-shadow:0 1px 0 #0b4a7c;display:flex;align-items:center;gap:6px;margin-top:4px}
 #coins::before{content:"";width:14px;height:14px;border-radius:50%;background:#ffc928;border:2px solid #c98a00}
@@ -19,12 +24,12 @@ body{margin:0;color-scheme:light;background:linear-gradient(#1583d1,#8fdcf0 60%,
 button{font:inherit;font-weight:600;border:0;border-radius:999px;min-height:44px;padding:8px 18px;cursor:pointer;background:#e4eef7;color:#16314f;pointer-events:auto;white-space:nowrap}
 button:focus-visible{outline:3px solid #ff4d5e;outline-offset:2px}
 #menu,#flat{background:#fff}
-#flat{position:fixed;left:16px;bottom:16px;padding:4px 16px 4px 5px;display:flex;align-items:center;gap:10px}
+#flat{position:fixed;left:max(16px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));padding:4px 16px 4px 5px;display:flex;align-items:center;gap:10px}
 #level{width:40px;height:40px;border-radius:50%;background:#c9e265;border:3px solid #16314f;position:relative}
 #level i{position:absolute;left:10px;top:10px;width:14px;height:14px;border-radius:50%;background:#f8ffdc;border:2px solid #16314f}
 #toast{position:fixed;left:0;right:0;top:22%;text-align:center;font-size:30px;font-weight:600;color:#fff;text-shadow:0 2px 0 #0b4a7c;pointer-events:none;opacity:0;transition:opacity .25s}
-#card{position:fixed;inset:0;margin:auto;width:min(88%,350px);height:max-content;max-height:94%;overflow:auto;background:#fff;border-radius:22px;padding:22px;text-align:center;box-shadow:0 10px 0 #0b4a7c}
-h1{margin:0 0 6px;font-size:32px;line-height:1.05;font-weight:600}
+#card,#shop{position:fixed;inset:0;margin:auto;width:min(88%,350px);height:max-content;max-height:calc(94% - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:auto;background:#fff;border-radius:22px;padding:22px;text-align:center;box-shadow:0 10px 0 #0b4a7c}
+h1,#shop h2{margin:0 0 6px;font-size:32px;line-height:1.05;font-weight:600}
 #card p{margin:0 0 14px}
 #levels{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:12px}
 #levels button{padding:0;border-radius:14px}
@@ -34,6 +39,14 @@ h1{margin:0 0 6px;font-size:32px;line-height:1.05;font-weight:600}
 #speeds button[aria-pressed=true]{background:#16314f;color:#fff}
 #go{background:#ff4d5e;color:#fff;width:100%;font-size:19px;min-height:54px;background:#d92b40}
 #go:disabled{opacity:.6}
+#look{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:4px 18px;margin-bottom:12px}
+#look canvas{width:36px;height:36px}
+#shop h2{margin-bottom:14px}
+#styles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:16px}
+#styles button{border-radius:16px;padding:8px 2px 6px;font-size:13px;line-height:1.2;display:grid;justify-items:center;gap:4px}
+#styles canvas{width:100%;max-width:56px}
+#styles button[aria-pressed=true]{background:#16314f;color:#fff}
+#done{width:100%;background:#d92b40;color:#fff;font-size:19px;min-height:54px}
 #more{display:flex;gap:8px;margin-top:10px}#more button{flex:1}
 [hidden]{display:none!important}
 </style></head><body>
@@ -44,8 +57,10 @@ h1{margin:0 0 6px;font-size:32px;line-height:1.05;font-weight:600}
 <div id="card"><h1 id="ct">Marble sky run</h1><p id="cp">Hold your phone however is comfortable and tap Start. Tip the top away to roll forward, and side to side to steer.</p>
 <div id="levels" role="group" aria-label="Level"></div>
 <div id="speeds" role="group" aria-label="Marble speed, 1 slowest to 5 fastest"><span>Speed</span></div>
+<button id="look" hidden><canvas id="lookPic" width="112" height="112" aria-hidden="true"></canvas><span>Marble: <span id="lookName"></span></span></button>
 <p id="best">No best yet</p><button id="go" disabled>Loading</button>
 <div id="more"><button id="again" hidden>Restart</button></div></div>
+<div id="shop" role="dialog" aria-label="Choose a marble" hidden><h2>Choose a marble</h2><div id="styles"></div><button id="done">Done</button></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script>
 {
@@ -299,10 +314,45 @@ function build(n){
     add(new THREE.SphereGeometry(3,20,14),t,x,y,z).scale.y=1.15; add(new THREE.CylinderGeometry(1.5,.55,1.6,12,1,true),b,x,y-3.6,z); add(new THREE.BoxGeometry(1,.8,1),G_.wood,x,y-5.3,z)}
 }
 
-// the marble: glass with coloured swirls, so its roll is easy to see
+// ================= the marble =================
 const RAD=.5;
-const swirl=paint(512,256,k=>{k.fillStyle='#1557c9';k.fillRect(0,0,512,256);for(const [c,o,w] of [['#ffffff',30,34],['#ff5a3c',95,26],['#ffc928',150,20],['#7fe3ff',205,16]]){k.strokeStyle=c;k.lineWidth=w;for(const s of [-256,0,256]){k.beginPath();for(let x=0;x<=512;x+=8)k.lineTo(x,o+s+38*Math.sin(x/512*Math.PI*4+o));k.stroke()}}});
-const marble=new THREE.Mesh(new THREE.SphereGeometry(RAD,36,24),new THREE.MeshPhongMaterial({map:swirl,shininess:120,specular:'#ffffff'})); marble.castShadow=true; scene.add(marble);
+// Each style paints a 512 x 256 map. They all have bold markings, so the roll is easy to see.
+let sd=1; const rnd=(a,b)=>{sd=(sd*16807)%2147483647;return a+(b-a)*sd/2147483647};
+const fill=(k,c)=>{k.fillStyle=c;k.fillRect(0,0,512,256)};
+const wrapDraw=(k,f)=>{for(const o of [-512,0,512]){k.save();k.translate(o,0);f();k.restore()}};
+const blob=(k,x,y,rad,c)=>{const pts=[...Array(9)].map((_,i)=>{const a=i/9*Math.PI*2,q=rad*rnd(.65,1.2);return[x+Math.cos(a)*q*1.3,y+Math.sin(a)*q]});k.fillStyle=c;wrapDraw(k,()=>{k.beginPath();pts.forEach((p,i)=>{const n=pts[(i+1)%9];k.quadraticCurveTo(p[0],p[1],(p[0]+n[0])/2,(p[1]+n[1])/2)});k.fill()})};
+const wave=(k,c,w,f)=>{k.strokeStyle=c;k.lineWidth=w;k.beginPath();for(let x=-8;x<=520;x+=8)k.lineTo(x,f(x/512*Math.PI*2));k.stroke()};
+const STYLES=[
+ {id:'swirl',name:'Swirl',paint(k){fill(k,'#1557c9');for(const [c,o,w] of [['#ffffff',30,34],['#ff5a3c',95,26],['#ffc928',150,20],['#7fe3ff',205,16]])for(const s of [-256,0,256])wave(k,c,w,a=>o+s+38*Math.sin(a*2+o))}},
+ {id:'beach',name:'Beach',paint(k){['#e0263c','#fff','#ffc928','#fff','#1557c9','#fff'].forEach((c,i)=>{k.fillStyle=c;k.fillRect(i*512/6,0,512/6+1,256)});k.fillStyle='#fff';k.fillRect(0,0,512,22);k.fillRect(0,234,512,22)}},
+ {id:'steel',name:'Steel',shine:220,paint(k){const g=k.createLinearGradient(0,0,0,256);[['0','#eef3f7'],['.3','#97a5b1'],['.5','#dfe6ec'],['.7','#7f8d99'],['1','#c6d0d8']].forEach(([p,c])=>g.addColorStop(+p,c));k.fillStyle=g;k.fillRect(0,0,512,256);k.fillStyle='#46535f';for(const x of [0,128,256,384])k.fillRect(x,0,9,256);k.fillRect(0,123,512,10)}},
+ {id:'melon',name:'Melon',shine:60,paint(k){fill(k,'#6cc04a');for(let i=0;i<8;i++){const x=i*64+20;k.strokeStyle='#1f6b34';k.lineWidth=24;k.lineJoin='round';k.beginPath();for(let y=0;y<=256;y+=16)k.lineTo(x+(y/16%2?9:-9),y);k.stroke()}}},
+ {id:'lava',name:'Lava',glow:'#ff7a2a',paint(k){sd=11;fill(k,'#2b1210');for(const [c,w] of [['#c2280c',17],['#ff7a1a',9],['#ffe27a',3]]){sd=11;for(let i=0;i<20;i++){let x=i*137%512+rnd(-20,20),y=rnd(30,226);const pts=[[x,y]];for(let j=0;j<5;j++)pts.push([x+=rnd(-60,60),y+=rnd(-45,45)]);k.strokeStyle=c;k.lineWidth=w;k.lineJoin=k.lineCap='round';wrapDraw(k,()=>{k.beginPath();pts.forEach(p=>k.lineTo(...p));k.stroke()})}}}},
+ {id:'galaxy',name:'Galaxy',glow:'#8a7bff',paint(k){sd=23;fill(k,'#1b1147');for(const c of ['#4b2a9b','#8b2fa8','#d8479b','#2f6fd6'])for(let i=0;i<4;i++)blob(k,rnd(0,512),rnd(40,216),rnd(18,40),c);for(let i=0;i<110;i++){k.fillStyle=i%4?'#fff':'#ffe08a';k.beginPath();k.arc(rnd(0,512),rnd(0,256),rnd(1.2,3.6),0,7);k.fill()}}},
+ {id:'planet',name:'Planet',shine:50,paint(k){sd=5;fill(k,'#1f7fd1');for(let i=0;i<9;i++)blob(k,i*57+rnd(-15,15),rnd(65,190),rnd(22,40),i%3?'#3fa650':'#d9b25f');for(let i=0;i<6;i++)blob(k,rnd(0,512),rnd(50,205),rnd(8,15),'#ffffff');k.fillStyle='#fff';k.fillRect(0,0,512,26);k.fillRect(0,230,512,26)}},
+ {id:'racer',name:'Racer',paint(k){for(let y=0;y<4;y++)for(let x=0;x<8;x++){k.fillStyle=(x+y)%2?'#ffffff':'#16314f';k.fillRect(x*64,y*64,64,64)}k.fillStyle='#e0263c';k.fillRect(0,112,512,32)}},
+];
+for(const t of STYLES){
+  const map=paint(512,256,k=>t.paint(k)); map.anisotropy=4;
+  t.mat=new THREE.MeshPhongMaterial({map,shininess:t.shine||120,specular:'#ffffff',...(t.glow?{emissive:t.glow,emissiveMap:map,emissiveIntensity:.75}:{})});
+}
+const marble=new THREE.Mesh(new THREE.SphereGeometry(RAD,36,24),STYLES[0].mat); marble.castShadow=true; scene.add(marble);
+// picker pictures are small renders of the real thing
+{ const sc=new THREE.Scene(), cm=new THREE.PerspectiveCamera(30,1,.1,10), ball=new THREE.Mesh(marble.geometry,null), l=new THREE.DirectionalLight('#ffffff',.7);
+  cm.position.z=2; l.position.set(-1,1.4,1.6); ball.rotation.set(.45,.5,.25); sc.add(ball,l,new THREE.HemisphereLight('#ffffff','#ffd9b8',.7));
+  gl.setPixelRatio(1); gl.setSize(112,112,false); gl.setClearColor('#000000',0);
+  for(const t of STYLES){ ball.material=t.mat; gl.render(sc,cm); t.pic=document.createElement('canvas'); t.pic.width=t.pic.height=112;
+    const k=t.pic.getContext('2d'); k.beginPath(); k.arc(56,56,54.5,0,7); k.clip(); k.drawImage(gl.domElement,0,0,112,112);
+    const b=document.createElement('button'); b.id='style-'+t.id; b.append(t.pic,t.name); b.onclick=()=>wear(t); $('styles').append(b); } }
+function wear(t){
+  marble.material=t.mat; store('marble-style',t.id);
+  for(const o of STYLES)$('style-'+o.id).setAttribute('aria-pressed',o===t);
+  $('lookName').textContent=t.name; const k=$('lookPic').getContext('2d'); k.clearRect(0,0,112,112); k.drawImage(t.pic,0,0);
+}
+wear(STYLES.find(t=>t.id===saved('marble-style'))||STYLES[0]);
+$('look').hidden=false;
+$('look').onclick=()=>{$('card').hidden=true;$('shop').hidden=false;$('done').focus({preventScroll:true})};
+$('done').onclick=()=>{$('shop').hidden=true;$('card').hidden=false;$('look').focus({preventScroll:true})};
 const bits=new THREE.InstancedMesh(new THREE.BoxGeometry(.22,.22,.05),new THREE.MeshLambertMaterial(),90); bits.frustumCulled=false; bits.visible=false; scene.add(bits);
 const bitP=[...Array(90)].map((_,i)=>{bits.setColorAt(i,lin(['#e0263c','#ffc928','#0d9aa0','#ffffff','#1557c9'][i%5]));return{p:V(),v:V()}});
 
@@ -451,7 +501,7 @@ function frame(now){
 addEventListener('resize',size); size(); build(clamp(Math.round(+saved('marble-run-level'))||1,1,LEVELS.length)-1); marks(); reset(); snapCam();
 $('ct').textContent=level?title():'Marble sky run';
 $('go').disabled=false; $('go').textContent='Start'; requestAnimationFrame(frame);
-window.marbleRun={get passed(){return passed},p,v,tilt,step,get solids(){return solids},get route(){return route},get checks(){return checks},get coins(){return coins},clock:()=>clock,pickLevel,mode:()=>mode,info:()=>({time,falls,got,at}),surfY:()=>low,setSpeed:i=>{speed=i}};
+window.marbleRun={marble,get passed(){return passed},p,v,tilt,step,get solids(){return solids},get route(){return route},get checks(){return checks},get coins(){return coins},clock:()=>clock,pickLevel,mode:()=>mode,info:()=>({time,falls,got,at}),surfY:()=>low,setSpeed:i=>{speed=i}};
 }
 }
 </script></body></html>
