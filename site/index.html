@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Marble sky run</title>
+<meta name="claude:search" content="A 3D rolling-ball obstacle course played by tilting a phone. A chase camera sits above and behind a glass marble as it rolls along a floating track in the sky, past sliding blocks, a jump, a spinning bar and swinging hammers to a finish arch, collecting coins. Five marble speeds. Dragging or arrow keys work without a tilt sensor. Similar to Going Balls; also called a marble run or ball balance game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;color-scheme:light;background:linear-gradient(#1583d1,#8fdcf0 60%,#ffe2b5);color:#16314f;font:500 16px/1.4 Fredoka,"Trebuchet MS",sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#hud{position:fixed;inset:0 0 auto;padding:12px 16px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;pointer-events:none}
+#time{font-size:30px;line-height:1;font-weight:600;font-variant-numeric:tabular-nums;color:#fff;text-shadow:0 2px 0 #0b4a7c;min-width:72px}
+#coins{color:#fff;text-shadow:0 1px 0 #0b4a7c;display:flex;align-items:center;gap:6px;margin-top:4px}
+#coins::before{content:"";width:14px;height:14px;border-radius:50%;background:#ffc928;border:2px solid #c98a00}
+#prog{height:12px;border-radius:9px;background:#0b4a7c66;overflow:hidden;max-width:420px;width:100%;margin:auto}
+#prog i{display:block;height:100%;width:0;background:#fff;border-radius:9px}
+button{font:inherit;font-weight:600;border:0;border-radius:999px;min-height:44px;padding:8px 18px;cursor:pointer;background:#e4eef7;color:#16314f;pointer-events:auto;white-space:nowrap}
+button:focus-visible{outline:3px solid #ff4d5e;outline-offset:2px}
+#menu,#flat{background:#fff}
+#flat{position:fixed;left:16px;bottom:16px;padding:4px 16px 4px 5px;display:flex;align-items:center;gap:10px}
+#level{width:40px;height:40px;border-radius:50%;background:#c9e265;border:3px solid #16314f;position:relative}
+#level i{position:absolute;left:10px;top:10px;width:14px;height:14px;border-radius:50%;background:#f8ffdc;border:2px solid #16314f}
+#toast{position:fixed;left:0;right:0;top:22%;text-align:center;font-size:30px;font-weight:600;color:#fff;text-shadow:0 2px 0 #0b4a7c;pointer-events:none;opacity:0;transition:opacity .25s}
+#card{position:fixed;inset:0;margin:auto;width:min(88%,350px);height:max-content;max-height:94%;overflow:auto;background:#fff;border-radius:22px;padding:22px;text-align:center;box-shadow:0 10px 0 #0b4a7c}
+h1{margin:0 0 6px;font-size:32px;line-height:1.05;font-weight:600}
+#card p{margin:0 0 14px}
+#speeds{display:flex;justify-content:center;align-items:center;gap:6px;margin-bottom:14px}
+#speeds button{width:44px;padding:0}
+#speeds button[aria-pressed=true]{background:#16314f;color:#fff}
+#go{background:#ff4d5e;color:#fff;width:100%;font-size:19px;min-height:54px;background:#d92b40}
+#go:disabled{opacity:.6}
+#more{display:flex;gap:8px;margin-top:10px}#more button{flex:1}
+[hidden]{display:none!important}
+</style></head><body>
+<canvas id="view" aria-label="A marble on a floating obstacle course, seen from above and behind"></canvas>
+<div id="hud"><div><div id="time">0.0</div><div id="coins">0</div></div><div id="prog"><i id="bar"></i></div><button id="menu">Menu</button></div>
+<div id="toast" role="status"></div>
+<button id="flat"><span id="level" aria-hidden="true"><i id="bub"></i></span>Recenter</button>
+<div id="card"><h1 id="ct">Marble sky run</h1><p id="cp">Tip the top of your phone away to roll forward, and side to side to steer. Reach the finish arch without falling off.</p>
+<div id="speeds" role="group" aria-label="Marble speed, 1 slowest to 5 fastest"><span>Speed</span></div>
+<p id="best">No best yet</p><button id="go" disabled>Loading</button>
+<div id="more"><button id="again" hidden>Restart</button><button id="fix" hidden>Fix tilt</button></div></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i), clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const store=(k,v)=>{try{localStorage.setItem(k,v)}catch{}}, saved=k=>{try{return localStorage.getItem(k)}catch{return null}};
+function card(title,text,btn){$('ct').textContent=title;$('cp').textContent=text;$('go').textContent=btn;$('again').hidden=mode!=='pause';$('card').hidden=false}
+let mode='ready', speed=clamp(Math.round(+saved('tilt-maze-speed'))||3,1,5);
+
+// ================= tilt sensor =================
+const tilt={x:0,y:0};
+let input='none', listening=false, base=null, lastPose='', gotTilt=null, learn=false;
+const angle=()=>screen.orientation?.angle ?? window.orientation ?? 0;
+// Some devices report motion on axes a quarter turn or more away from the screen.
+// The extra turn is learned with "Fix tilt" and remembered for each screen and rotation.
+const turns={};
+const pose=()=>[Math.min(screen.width,screen.height),Math.max(screen.width,screen.height),angle()].join('x');
+function extraTurn(p){
+  if(p in turns)return turns[p];
+  const v=saved('tilt-maze-turn-'+p), [a,b]=p.split('x').map(Number);
+  const openDuo=a>600&&a<700&&b>850&&b<930;   // iPhone Duo, unfolded
+  return turns[p]=v!==null?+v:openDuo?90:0;
+}
+const soft=v=>Math.abs(v)<.012?0:clamp(v,-.45,.45);
+function onTilt(e){
+  if(e.beta==null||e.gamma==null)return;
+  const b=e.beta*Math.PI/180, g=e.gamma*Math.PI/180, p=pose(), t=(angle()+(learn?0:extraTurn(p)))*Math.PI/180;
+  // direction of gravity across the face of the device, then turned to match the screen
+  const dx=Math.cos(b)*Math.sin(g), dy=Math.sin(b);
+  const x=dx*Math.cos(t)+dy*Math.sin(t), y=-dx*Math.sin(t)+dy*Math.cos(t);
+  if(!base||p!==lastPose){base={x,y};lastPose=p}
+  if(learn){
+    // the right edge is going down, so gravity should point to screen right
+    const u=x-base.x, v=y-base.y;
+    if(Math.hypot(u,v)<.22||Math.max(Math.abs(u),Math.abs(v))<1.5*Math.min(Math.abs(u),Math.abs(v)))return;
+    turns[p]=(Math.round(Math.atan2(v,u)/(Math.PI/2))*90+360)%360;
+    store('tilt-maze-turn-'+p,turns[p]); learn=false; base=null;
+    card('Tilt fixed','Hold the phone at a comfortable angle, then carry on.','Continue'); return;
+  }
+  input='tilt'; tilt.x=soft(x-base.x); tilt.y=soft(y-base.y);
+  if(gotTilt){gotTilt(true);gotTilt=null}
+}
+// On claude.ai the page must ask the viewer before the browser delivers motion events.
+let perms=null;
+window.claude?.use?.('permissions').then(p=>perms=p).catch(()=>{});
+async function startTilt(){
+  const D=window.DeviceOrientationEvent; if(!D)return 'none';
+  try{ if(perms&&await perms.state('motion')!=='granted')await perms.request(['motion']); }catch{}
+  if(D.requestPermission){
+    try{ if(await D.requestPermission()!=='granted')return 'denied'; }
+    catch(e){ return e?.name==='NotAllowedError'?'retry':'none'; }
+  }
+  addEventListener('deviceorientation',onTilt);
+  const ok=await new Promise(r=>{gotTilt=r;setTimeout(()=>r(false),1300)}); gotTilt=null;
+  if(!ok){removeEventListener('deviceorientation',onTilt);return 'none'}
+  listening=true; $('fix').hidden=false; return 'on';
+}
+// fallback: drag or arrow keys
+const keys={}, dirs={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}; let drag=null;
+addEventListener('keydown',e=>{if(dirs[e.key]&&mode==='play'){keys[e.key]=1;input='hand';e.preventDefault()}});
+addEventListener('keyup',e=>{delete keys[e.key]});
+addEventListener('blur',()=>{for(const k in keys)delete keys[k];drag=null});
+const view=$('view');
+view.addEventListener('pointerdown',e=>{if(mode!=='play'||listening)return;drag={x:e.clientX,y:e.clientY,dx:0,dy:0};input='hand';view.setPointerCapture(e.pointerId)});
+view.addEventListener('pointermove',e=>{if(drag){drag.dx=e.clientX-drag.x;drag.dy=e.clientY-drag.y}});
+for(const n of ['pointerup','pointercancel'])view.addEventListener(n,()=>drag=null);
+function handTilt(dt){
+  let x=0,y=0; for(const k in keys){x+=dirs[k]?.[0]??0;y+=dirs[k]?.[1]??0} x*=.24;y*=.3;
+  if(drag){x=clamp(drag.dx/300,-.35,.35);y=clamp(drag.dy/300,-.35,.35)}
+  const k=1-Math.exp(-dt*12); tilt.x+=(x-tilt.x)*k; tilt.y+=(y-tilt.y)*k;
+}
+
+let gl=null;
+try{ gl=window.THREE&&new THREE.WebGLRenderer({canvas:view,antialias:true}); }catch{}
+if(!gl){ $('cp').textContent=window.THREE?'This browser could not start 3D graphics. Try another browser.':'The 3D library did not load. Check your connection and reload.'; $('go').textContent='Unavailable'; }
+else{
+// ================= scene =================
+const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z), HAZE='#c9ecee';
+gl.shadowMap.enabled=true; gl.shadowMap.type=THREE.PCFSoftShadowMap; gl.outputEncoding=THREE.sRGBEncoding;
+const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(60,1,.1,260);
+scene.fog=new THREE.Fog(new THREE.Color(HAZE).convertSRGBToLinear(),45,190);
+const paint=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'));const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.wrapS=t.wrapT=THREE.RepeatWrapping;return t};
+scene.background=paint(4,512,k=>{const g=k.createLinearGradient(0,0,0,512);g.addColorStop(0,'#0f78c8');g.addColorStop(.32,'#6fcfee');g.addColorStop(.5,HAZE);g.addColorStop(1,'#ffdca8');k.fillStyle=g;k.fillRect(0,0,4,512)});
+scene.add(new THREE.HemisphereLight('#ffffff','#ffd9b8',.68));
+const sun=new THREE.DirectionalLight('#fff3dc',.5); sun.castShadow=true; sun.shadow.mapSize.set(1024,1024);
+Object.assign(sun.shadow.camera,{left:-15,right:15,top:22,bottom:-15,near:1,far:70}); sun.shadow.bias=-.0015; scene.add(sun,sun.target);
+
+const lin=c=>new THREE.Color(c).convertSRGBToLinear();
+const mat=(c,o={})=>new THREE.MeshLambertMaterial({...o,color:lin(c),emissive:lin(o.emissive||'#000')});
+const check=(a,b)=>paint(128,128,k=>{k.fillStyle=a;k.fillRect(0,0,128,128);k.fillStyle=b;k.fillRect(0,0,64,64);k.fillRect(64,64,64,64)});
+const stripes=paint(128,128,k=>{k.fillStyle='#fff';k.fillRect(0,0,128,128);k.fillStyle='#e0263c';for(let i=-1;i<3;i++){k.beginPath();k.moveTo(i*64,0);k.lineTo(i*64+32,0);k.lineTo(i*64+96,128);k.lineTo(i*64+64,128);k.fill()}});
+const M={ sun:[mat('#fff',{map:check('#ffd257','#ffc02e')}),mat('#ee7a1b')], sea:[mat('#fff',{map:check('#d3f2ea','#aee3d8')}),mat('#0d9aa0')], pink:[mat('#fff',{map:check('#ffb3bd','#ff98a7')}),mat('#cf2f55')],
+  rail:mat('#ffffff'), haz:mat('#fff',{map:stripes}), post:mat('#2b3f63'), gold:mat('#ffc928',{emissive:'#7a4d00'}), goal:mat('#fff',{map:check('#ffffff','#16314f')}) };
+const puffGeo=new THREE.IcosahedronGeometry(1,2);
+
+// box whose texture keeps the same scale on every face (one tile is 2 units)
+function boxMesh(w,h,l,m){
+  const g=new THREE.BoxGeometry(w,h,l), u=g.attributes.uv, s=[[l,h],[l,h],[w,l],[w,l],[w,h],[w,h]];
+  for(let i=0;i<24;i++)u.setXY(i,u.getX(i)*s[i>>2][0]/3,u.getY(i)*s[i>>2][1]/3);
+  const o=new THREE.Mesh(g,Array.isArray(m)?[m[1],m[1],m[0],m[1],m[1],m[1]]:m); o.castShadow=o.receiveShadow=true; scene.add(o); return o;
+}
+
+// ================= course =================
+// solids: boxes the marble can touch. move(t) returns a new centre (and optional spin) for moving ones.
+const solids=[], movers=[], checks=[], coins=[], pads=[], route=[];
+const cur=V(0,0,0);     // front edge of the course so far; the course runs towards -z
+function solid(c,h,m,o={}){
+  const s={c:c.clone(),q:new THREE.Quaternion(),h,v:V(),w:0,mesh:m===null?null:boxMesh(h.x*2,h.y*2,h.z*2,m),...o};
+  if(o.pitch)s.q.setFromAxisAngle(V(1,0,0),o.pitch);
+  s.qi=s.q.clone().invert(); s.reach=h.length()+.6;
+  if(s.mesh){s.mesh.position.copy(s.c);s.mesh.quaternion.copy(s.q)}
+  solids.push(s); if(s.move)movers.push(s); return s;
+}
+// a stretch of track from the current edge
+function road(len,{w=7,drop=0,skin='sun',rail=false,dx=0}={}){
+  cur.x+=dx; const a=-Math.atan2(drop,len), L=Math.hypot(len,drop), n=V(0,Math.cos(a),Math.sin(a));
+  const mid=V(cur.x,cur.y-drop/2,cur.z-len/2), at={x:cur.x,y:cur.y,z:cur.z,w,len};
+  solid(mid.clone().addScaledVector(n,-.5),V(w/2,.5,L/2),M[skin],{pitch:a});
+  if(rail)for(const s of [-1,1])solid(mid.clone().addScaledVector(n,.3).add(V(s*(w/2+.15),0,0)),V(.15,.8,L/2),M.rail,{pitch:a});
+  route.push([cur.x,cur.z-len/2],[cur.x,cur.z-len+.5]); cur.y-=drop; cur.z-=len; return at;
+}
+const coin=(x,y,z)=>coins.push({p:V(x,y+.75,z),got:false});
+const coinLine=(r,n,x=0)=>{for(let i=0;i<n;i++)coin(r.x+x,r.y,r.z-(i+.5)*r.len/n)};
+const block=(r,x,d,w,h=1.3,l=1.2)=>solid(V(r.x+x,r.y+h/2,r.z-d),V(w/2,h/2,l/2),M.haz);
+function check_(r,d=2){
+  const p=V(r.x,r.y,r.z-d), flags=[-1,1].map(s=>{const o=boxMesh(.14,2.4,.14,M.post);o.position.set(p.x+s*(r.w/2-.15),p.y+1.2,p.z);const f=boxMesh(.9,.55,.06,mat('#ffffff'));f.position.set(p.x+s*(r.w/2-.65),p.y+2.1,p.z);return f});
+  checks.push({p,flags,hit:false});
+}
+let r;
+// 1. warm up and slalom
+r=road(12,{rail:true}); checks.push({p:V(0,0,-3),flags:[],hit:true});
+r=road(10,{rail:true,drop:2.5}); coin(0,r.y-1.25,r.z-5);
+r=road(27); block(r,-1.75,6,3.5);coin(1.9,r.y,r.z-6);block(r,1.75,13.5,3.5);coin(-1.9,r.y,r.z-13.5);block(r,-1.75,21,3.5);coin(1.9,r.y,r.z-21);
+route.splice(-2,2,[1.9,r.z-6],[-1.9,r.z-13.5],[1.9,r.z-21],[0,r.z-26]);
+// 2. narrow bridge
+r=road(5,{skin:'sea'}); check_(r); r=road(15,{w:2.6,skin:'sea'}); coinLine(r,4);
+// 3. sliding blocks
+r=road(6,{skin:'pink'}); check_(r); r=road(28,{skin:'pink'});
+for(let i=0;i<3;i++){const c=V(r.x,r.y+.75,r.z-5-i*9);solid(c,V(1.3,.75,.7),M.haz,{dodge:true,move:t=>({x:c.x+2.2*Math.sin(t*(1.25+i*.15)+i*2),y:c.y,z:c.z})});coin(r.x,r.y,r.z-9.5-i*9)}
+// 4. boost and jump
+r=road(9,{drop:2,rail:true}); r=road(12,{rail:true}); check_(r); pads.push({x:r.x,y:r.y,z:r.z-10,w:3.5,l:2});
+r=road(5,{drop:-1.2,rail:true}); for(let i=0;i<3;i++)coin(r.x,r.y+2.1,cur.z-1-i*1.3);
+cur.z-=4.5; cur.y-=1.4; r=road(17,{skin:'sea',rail:true}); coinLine(r,2);
+// 5. spinning bar
+r=road(5,{w:5,skin:'sea'}); check_(r); r=road(14,{w:13,skin:'sea'});
+const hub=V(r.x,r.y+.55,r.z-7);
+solid(hub,V(5.6,.35,.35),M.haz,{w:.95,move:t=>({x:hub.x,y:hub.y,z:hub.z,a:t*.95})}); solid(hub,V(.6,.9,.6),M.post);
+for(const s of [-1,1])for(const d of [4,10])coin(r.x+s*3.6,r.y,r.z-d); route.splice(-2,2,[3,r.z-3],[3.4,r.z-7],[2.5,r.z-11],[0,r.z-13.5]);
+// 6. ferry platform
+r=road(4,{w:5,skin:'sun'}); check_(r); cur.z-=.35;
+{const c=V(cur.x,cur.y-.35,cur.z-4.5);solid(c,V(2.3,.35,4.5),M.pink,{ferry:true,move:t=>({x:c.x+2*Math.sin(t*.8),y:c.y,z:c.z})});coin(c.x,cur.y,c.z);route.push([c.x,c.z],[c.x,c.z-4.4])}
+cur.z-=9.35;
+// 7. swinging hammers
+r=road(6,{skin:'sun'}); check_(r); r=road(25,{w:5,skin:'sun'});
+const hammers=[];
+for(let i=0;i<3;i++){
+  const z=r.z-5-i*7.5, py=r.y+6.4, len=5.5, x0=r.x, ang=t=>1.0*Math.sin(t*(1.5+i*.12)+i*1.7);
+  const g=new THREE.Group(); g.position.set(x0,py,z); const arm=boxMesh(.18,len,.18,M.post); arm.position.y=-len/2; g.add(arm); scene.add(g);
+  const frame=[-1,1].map(s=>{const p=boxMesh(.3,7.4,.3,M.post);p.position.set(x0+s*3.1,r.y+2.9,z);return p}), top=boxMesh(6.5,.3,.3,M.post);top.position.set(x0,py+.1,z);
+  const head=solid(V(x0,py-len,z),V(.85,.65,.65),M.haz,{dodge:true,roll:ang,move:t=>{const a=ang(t);return{x:x0+Math.sin(a)*len,y:py-Math.cos(a)*len,z}}});
+  hammers.push({g,ang,z,parts:[g,top,...frame,head.mesh]});
+  coin(x0,r.y,z-3.6);
+}
+// 8. zigzag
+r=road(5,{w:5,skin:'pink'}); check_(r);
+for(const dx of [2.2,2.2,-2.2,-2.2]){r=road(6,{w:4,skin:'pink',dx});coin(r.x,r.y,r.z-3)}
+// 9. finish
+r=road(11,{w:6,skin:'sea',drop:3,rail:true}); r=road(17,{w:8,skin:'sea',rail:true});
+const END=r.z-8, total=-END-3;
+solid(V(r.x,r.y+.6,r.z-17.2),V(4.3,.9,.2),M.goal);
+for(const s of [-1,1]){const p=boxMesh(.5,5,.5,M.rail);p.position.set(r.x+s*3.7,r.y+2.5,END)}
+{const b=boxMesh(8,1.5,.4,M.goal);b.position.set(r.x,r.y+5,END);const l=boxMesh(8,.02,1.2,M.goal);l.position.set(r.x,r.y+.015,END)}
+
+// boost pads: chevrons on the track
+const chev=paint(128,128,k=>{k.fillStyle='#16314f';k.fillRect(0,0,128,128);k.fillStyle='#7cf5ff';for(const y of [0,64]){k.beginPath();k.moveTo(8,y+56);k.lineTo(64,y+8);k.lineTo(120,y+56);k.lineTo(120,y+36);k.lineTo(64,y-12);k.lineTo(8,y+36);k.fill()}});
+for(const p of pads){const o=new THREE.Mesh(new THREE.PlaneGeometry(p.w,p.l),new THREE.MeshBasicMaterial({map:chev}));o.rotation.x=-Math.PI/2;o.position.set(p.x,p.y+.02,p.z);scene.add(o)}
+const coinGeo=new THREE.CylinderGeometry(.42,.42,.12,20); coinGeo.rotateX(Math.PI/2);
+for(const c of coins){c.o=new THREE.Mesh(coinGeo,M.gold);c.o.castShadow=true;c.o.position.copy(c.p);scene.add(c.o)}
+
+// scenery: clouds, floating islands, balloons
+{ let seed=7; const R=(a,b)=>{seed=(seed*16807)%2147483647;return a+(b-a)*seed/2147483647}, yAt=z=>cur.y*clamp(z/cur.z,0,1);
+  const puffs=[], m=new THREE.Matrix4(), q=new THREE.Quaternion();
+  for(let i=0;i<46;i++){const z=R(25,cur.z-70),s=R(1,2.4),x=i%3?R(12,55)*(i%2?1:-1):R(-14,14),y=yAt(z)-R(i%3?6:15,24);
+    for(let j=0;j<5;j++)puffs.push(m.clone().compose(V(x+(j-2)*s*1.25,y+R(0,.6)*s,z+R(-1,1)*s),q,V(1,.72,1).multiplyScalar(s*(1.55-.38*Math.abs(j-2)))))}
+  const cl=new THREE.InstancedMesh(puffGeo,mat('#ffffff',{emissive:'#8fa9b8',emissiveIntensity:.35}),puffs.length); puffs.forEach((p,i)=>cl.setMatrixAt(i,p)); cl.frustumCulled=false; scene.add(cl);
+  const add=(g,m,x,y,z)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);scene.add(o);return o};
+  const grass=mat('#58b947'), rock=mat('#a8694a'), leaf=mat('#2f8f4a'), wood=mat('#7a4a2b');
+  for(let i=0;i<9;i++){const z=-15-i*28,x=(i%2?1:-1)*R(17,30),y=yAt(z)-R(3,9),s=R(3.5,6.5);
+    add(new THREE.CylinderGeometry(s,s*.93,.9,9),grass,x,y,z); add(new THREE.ConeGeometry(s*.93,s*1.7,9),rock,x,y-.45-s*.85,z).rotation.x=Math.PI;
+    for(let j=0;j<4;j++){const a=j*1.7+i,tx=x+Math.cos(a)*s*.55,tz=z+Math.sin(a)*s*.55,h=R(1,1.7);add(new THREE.CylinderGeometry(.16,.2,h,6),wood,tx,y+.45+h/2,tz);add(new THREE.ConeGeometry(h*.75,h*2,7),leaf,tx,y+.45+h*1.7,tz)}}
+  const cols=[['#e0263c','#fff'],['#ffc02e','#0d9aa0'],['#fff','#cf2f55']];
+  for(let i=0;i<6;i++){const z=-35-i*42,x=(i%2?-1:1)*R(14,26),y=yAt(z)+R(3,10),[a,b]=cols[i%3];
+    const t=paint(256,8,k=>{for(let j=0;j<8;j++){k.fillStyle=j%2?a:b;k.fillRect(j*32,0,32,8)}});
+    add(new THREE.SphereGeometry(3,20,14),mat('#fff',{map:t}),x,y,z).scale.y=1.15; add(new THREE.CylinderGeometry(1.5,.55,1.6,12,1,true),mat(a),x,y-3.6,z); add(new THREE.BoxGeometry(1,.8,1),wood,x,y-5.3,z)}
+}
+
+// the marble: glass with coloured swirls, so its roll is easy to see
+const RAD=.5;
+const swirl=paint(512,256,k=>{k.fillStyle='#1557c9';k.fillRect(0,0,512,256);for(const [c,o,w] of [['#ffffff',30,34],['#ff5a3c',95,26],['#ffc928',150,20],['#7fe3ff',205,16]]){k.strokeStyle=c;k.lineWidth=w;for(const s of [-256,0,256]){k.beginPath();for(let x=0;x<=512;x+=8)k.lineTo(x,o+s+38*Math.sin(x/512*Math.PI*4+o));k.stroke()}}});
+const marble=new THREE.Mesh(new THREE.SphereGeometry(RAD,36,24),new THREE.MeshPhongMaterial({map:swirl,shininess:120,specular:'#ffffff'})); marble.castShadow=true; scene.add(marble);
+const bits=new THREE.InstancedMesh(new THREE.BoxGeometry(.22,.22,.05),new THREE.MeshLambertMaterial(),90); bits.frustumCulled=false; bits.visible=false; scene.add(bits);
+const bitP=[...Array(90)].map((_,i)=>{bits.setColorAt(i,lin(['#e0263c','#ffc928','#0d9aa0','#ffffff','#1557c9'][i%5]));return{p:V(),v:V()}});
+
+// ================= physics =================
+const STEP=1/240, GRAV=20;
+// marble speed settings 1 to 5: how hard tilt pulls, and top rolling speed
+const SPEEDS=[{pull:15,max:6},{pull:20,max:8},{pull:27,max:10.5},{pull:36,max:13.5},{pull:48,max:17}];
+const p=V(), v=V(), surf=V(), a=V(), n=V(), vs=V(), prev=V();
+let clock=0, time=0, moved=false, grounded=0, boost=0, hold=0, low=0, at=0, got=0, falls=0;
+function moveAll(dt){
+  for(const s of movers){
+    const m=s.move(clock); prev.copy(s.c); s.c.set(m.x,m.y,m.z);
+    if(dt)s.v.copy(s.c).sub(prev).divideScalar(dt); else s.v.set(0,0,0);
+    if(m.a!==undefined){s.q.setFromAxisAngle(V(0,1,0),m.a);s.qi.copy(s.q).invert()}
+  }
+}
+function spawn(){p.copy(checks[at].p);p.y+=1.2;v.set(0,0,0);surf.set(0,0,0);low=checks[at].p.y;boost=0;hold=.5}
+function reset(){
+  clock=time=0;moved=false;at=0;got=0;falls=0;bits.visible=false;
+  for(const c of coins){c.got=false;c.o.visible=true}
+  checks.forEach((c,i)=>{c.hit=!i;c.flags.forEach(f=>f.material.color.set('#ffffff'))});
+  moveAll(0); spawn(); $('coins').textContent=got+' / '+coins.length;
+}
+function step(dt){
+  clock+=dt; moveAll(dt); if(hold>0)hold-=dt;
+  const S=SPEEDS[speed-1], grip=grounded>0?1:.4;
+  if(hold<=0){v.x+=tilt.x*S.pull*1.25*grip*dt; v.z+=(boost>0?0:tilt.y)*S.pull*grip*dt}   // no braking or pushing during a boost, so the jump always clears
+  // rolling drag is relative to whatever the marble is standing on
+  if(grounded>0){v.x-=(v.x-surf.x)*1.9*dt; if(boost<=0)v.z-=(v.z-surf.z)*.8*dt}
+  if(boost>0)boost-=dt; else{const h=Math.hypot(v.x,v.z); if(h>S.max){const k=1-(h-S.max)/h*Math.min(1,4*dt);v.x*=k;v.z*=k}}
+  v.y-=GRAV*dt; p.addScaledVector(v,dt); if(grounded>0)grounded-=dt;
+  for(const s of solids){
+    if(Math.abs(p.z-s.c.z)>s.reach)continue;
+    a.copy(p).sub(s.c).applyQuaternion(s.qi);
+    n.set(a.x-clamp(a.x,-s.h.x,s.h.x),a.y-clamp(a.y,-s.h.y,s.h.y),a.z-clamp(a.z,-s.h.z,s.h.z));
+    const d=n.length(); if(d>=RAD||d===0)continue;
+    n.divideScalar(d).applyQuaternion(s.q); p.addScaledVector(n,RAD-d);
+    vs.copy(s.v); if(s.w){vs.x+=s.w*(p.z-s.c.z);vs.z-=s.w*(p.x-s.c.x)}
+    const into=(v.x-vs.x)*n.x+(v.y-vs.y)*n.y+(v.z-vs.z)*n.z;
+    if(into<0)v.addScaledVector(n,-into*(into<-2?1.3:1));
+    if(n.y>.6){grounded=.08;surf.copy(vs);low=p.y}
+  }
+  for(const q of pads)if(p.y<q.y+1&&Math.abs(p.x-q.x)<q.w/2&&Math.abs(p.z-q.z)<q.l/2){v.z=Math.min(v.z,-14);boost=.9}
+  for(const c of coins)if(!c.got&&p.distanceToSquared(c.p)<1.1){c.got=true;c.o.visible=false;got++;$('coins').textContent=got+' / '+coins.length}
+  checks.forEach((c,i)=>{if(!c.hit&&grounded>0&&p.z<c.p.z&&p.z>c.p.z-6){c.hit=true;at=i;c.flags.forEach(f=>f.material.color.copy(lin('#2fbf5b')));toast('Checkpoint')}});
+  if(!moved&&Math.hypot(v.x,v.z)>.3&&hold<=0)moved=true; if(moved)time+=dt;
+  if(p.y<low-9){falls++;spawn();toast('Back to the flag')}
+  if(p.z<END&&p.y>cur.y-1)win();
+}
+
+// ================= game flow =================
+let toastT=0; function toast(t){$('toast').textContent=t;$('toast').style.opacity=1;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').style.opacity=0,900)}
+const key=()=>'marble-run-1-speed'+speed, getBest=()=>+saved(key())||0;
+const showBest=()=>{const b=getBest();$('best').textContent=b?`Best at speed ${speed}: ${b.toFixed(1)} s`:`No best at speed ${speed} yet`};
+for(let i=1;i<=5;i++){const b=document.createElement('button');b.textContent=i;b.setAttribute('aria-label','Speed '+i);b.onclick=()=>{
+  if(i===speed)return; speed=i;store('tilt-maze-speed',i);marks();
+  // a run is timed at one speed, so changing it starts the run again
+  if(mode==='pause'){reset();mode='ready';snapCam();card('Marble sky run','New speed set. The course starts from the beginning.','Start')}
+};$('speeds').append(b)}
+function marks(){$('speeds').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i+1===speed));showBest()}
+function win(){
+  mode='won'; const t=+time.toFixed(1), old=getBest(), rec=!old||t<old; if(rec)store(key(),t); showBest();
+  bitP.forEach(b=>{b.p.set(p.x+(Math.random()-.5)*7,p.y+4,END+(Math.random()-.5)*2);b.v.set((Math.random()-.5)*7,Math.random()*7,(Math.random()-.5)*7)}); bits.visible=true;
+  try{navigator.vibrate?.([30,40,60])}catch{}
+  setTimeout(()=>{if(mode==='won')card('Course complete',`${t.toFixed(1)} seconds, ${got} of ${coins.length} coins, ${falls===1?'1 fall':falls+' falls'}.${old&&rec?' A new best time.':''}`,'Play again')},1300);
+}
+let told=false, retried=false;
+function resume(){ if(mode!=='pause'){reset();snapCam()} base=null;tilt.x=tilt.y=0;mode='play';$('card').hidden=true;$('go').blur();try{navigator.wakeLock?.request('screen').catch(()=>{})}catch{} }
+function pause(){ if(mode!=='play')return; mode='pause'; card('Paused','Carry on, or change the settings below.','Continue') }
+$('go').onclick=async()=>{
+  learn=false; if(told||listening){resume();return}
+  $('go').disabled=true; const s=await startTilt(); $('go').disabled=false;
+  if(s==='on')resume();
+  else if(s==='retry'&&!retried){retried=true;card('One more tap','Your browser needs a fresh tap before it shares the tilt sensor.','Turn on tilt')}
+  else{ told=true;
+    card(s==='denied'?'Tilt is switched off':'No tilt sensor found', s==='denied'
+      ?'Motion access was refused. Reload in Safari or Chrome and allow it, or drag on the screen or use the arrow keys.'
+      :'On a phone, open this page in Safari or Chrome rather than inside an app. Here, drag up to roll forward or use the arrow keys.','Play without tilt'); }
+};
+$('menu').onclick=pause; $('again').onclick=()=>{mode='ready';learn=false;resume()};
+$('flat').onclick=()=>{base=null;$('flat').blur()};
+$('fix').onclick=()=>{base=null;learn=true;card('Tip the right edge down','Hold the phone level, then lower the right-hand side of the screen until this message changes.','Cancel')};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+
+// ================= camera and drawing =================
+const look=V(), eye=V(), wantE=V(), wantL=V(), axis=V(), dq=new THREE.Quaternion(), mtx=new THREE.Matrix4(), eul=new THREE.Euler();
+function aim(k){
+  // above and behind the marble, looking down the course
+  const y=Math.max(p.y,low-2);
+  wantE.set(p.x*.9+checksX()*.1,y+5,p.z+7.6); wantL.set(p.x,y-.2,p.z-5.5);
+  eye.lerp(wantE,k); look.lerp(wantL,Math.min(1,k*1.3)); cam.position.copy(eye); cam.lookAt(look);
+}
+const checksX=()=>checks[at].p.x;
+const snapCam=()=>aim(1);
+function size(){
+  const w=innerWidth,h=innerHeight; gl.setPixelRatio(Math.min(devicePixelRatio||1,2)); gl.setSize(w,h,false);
+  cam.aspect=w/h; cam.fov=clamp(2*Math.atan(Math.tan(.42)/cam.aspect)*180/Math.PI,52,80); cam.updateProjectionMatrix();
+}
+function render(dt){
+  for(const s of movers)if(s.mesh){s.mesh.position.copy(s.c);s.mesh.quaternion.copy(s.q);if(s.roll)s.mesh.rotation.z=s.roll(clock)}
+  for(const h of hammers){h.g.rotation.z=h.ang(clock);const show=h.z<p.z+1.6;for(const o of h.parts)o.visible=show}   // hidden once passed, so they never block the camera
+  marble.position.copy(p);
+  // roll without slipping: spin about the axis across the direction of travel
+  const dx=v.x-surf.x,dz=v.z-surf.z,sp=Math.hypot(dx,dz);
+  if(sp>.01&&(mode==='play'||mode==='won')){axis.set(dz/sp,0,-dx/sp);marble.quaternion.premultiply(dq.setFromAxisAngle(axis,sp*dt/RAD))}
+  for(const c of coins)if(!c.got)c.o.rotation.y+=dt*2.6;
+  if(bits.visible){bitP.forEach((b,i)=>{b.v.y-=9*dt;b.v.multiplyScalar(1-dt);b.p.addScaledVector(b.v,dt);eul.set(b.p.y*2+i,b.p.x*3,i);bits.setMatrixAt(i,mtx.makeRotationFromEuler(eul).setPosition(b.p))});bits.instanceMatrix.needsUpdate=true}
+  sun.target.position.set(p.x,low,p.z-6); sun.position.set(p.x-9,low+26,p.z+2);
+  gl.render(scene,cam);
+  $('time').textContent=time.toFixed(1); $('bar').style.width=clamp((-p.z-3)/total*100,0,100)+'%';
+  $('bub').style.transform=`translate(${(-tilt.x*26).toFixed(1)}px,${(-tilt.y*26).toFixed(1)}px)`;
+}
+let last=0, acc=0;
+function frame(now){
+  const dt=Math.min(.05,Math.max(0,(now-last)/1000)); last=now;
+  if(mode==='play'){ if(input!=='tilt'||!listening)handTilt(dt); for(acc+=dt;acc>=STEP&&mode==='play';acc-=STEP)step(STEP); }
+  else if(mode==='won'){ // coast to a stop past the arch
+    tilt.x=tilt.y=0; clock+=dt; v.x*=1-2*dt; v.z*=1-1.6*dt; v.y=0; p.x+=v.x*dt; p.z=Math.max(p.z+v.z*dt,cur.z+.9); }
+  if(mode==='play'||mode==='won')aim(1-Math.exp(-dt*7));
+  render(dt); requestAnimationFrame(frame);
+}
+addEventListener('resize',size); size(); marks(); reset(); snapCam();
+$('go').disabled=false; $('go').textContent='Start'; requestAnimationFrame(frame);
+window.marbleRun={p,v,tilt,step,solids,route,checks,coins,mode:()=>mode,info:()=>({time,falls,got,at}),surfY:()=>low,setSpeed:i=>{speed=i}};
+}
+}
+</script></body></html>
