@@ -256,11 +256,17 @@ const G_={grass:mat('#58b947'),rock:mat('#a8694a'),leaf:mat('#2f8f4a'),wood:mat(
 const BALLOONS=[['#e0263c','#fff'],['#ffc02e','#0d9aa0'],['#fff','#cf2f55']].map(([a,b])=>[mat('#fff',{map:paint(256,8,k=>{for(let j=0;j<8;j++){k.fillStyle=j%2?a:b;k.fillRect(j*32,0,32,8)}})}),mat(a)]);
 let level=0;
 function build(n){
-  level=n; world.traverse(o=>{if(o.geometry&&o.geometry!==coinGeo)o.geometry.dispose()}); scene.remove(world); world=new THREE.Group(); scene.add(world);
+  level=n; for(const h of passed)h.mats.forEach(m=>m.dispose()); world.traverse(o=>{if(o.geometry&&o.geometry!==coinGeo)o.geometry.dispose()}); scene.remove(world); world=new THREE.Group(); scene.add(world);
   solids=[];movers=[];checks=[];coins=[];pads=[];route=[];hammers=[];passed=[]; cur.set(0,0,0);
   for(const [name,o] of [['start'],...LEVELS[n].run,['finish']])PIECES[name](o);
   for(const p of pads){const o=new THREE.Mesh(new THREE.PlaneGeometry(p.w,p.l),new THREE.MeshBasicMaterial({map:chev}));o.rotation.x=-Math.PI/2;o.position.set(p.x,p.y+.02,p.z);world.add(o)}
   for(const c of coins){c.o=new THREE.Mesh(coinGeo,M.gold);c.o.castShadow=true;c.o.position.copy(c.p);world.add(c.o)}
+  // each fading obstacle gets its own copies of the shared materials
+  for(const h of passed){
+    const own=new Map(), copy=m=>{if(!own.has(m))own.set(m,m.clone());return own.get(m)};
+    h.meshes=[]; for(const o of h.parts)o.traverse(q=>{if(q.isMesh){q.material=Array.isArray(q.material)?q.material.map(copy):copy(q.material);h.meshes.push(q)}});
+    h.mats=[...own.values()]; h.o=h.shown=1;
+  }
   // sky and light
   const S=SKIES[LEVELS[n].sky]; scene.background?.dispose?.();
   scene.background=paint(4,512,k=>{const g=k.createLinearGradient(0,0,0,512);[0,.32,.5,1].forEach((p,i)=>g.addColorStop(p,S.c[i]));k.fillStyle=g;k.fillRect(0,0,4,512)});
@@ -302,7 +308,7 @@ function moveAll(dt){
 function spawn(){p.copy(checks[at].p);p.y+=1.2;v.set(0,0,0);surf.set(0,0,0);low=checks[at].p.y;boost=0;hold=.5}
 function reset(){
   clock=time=0;moved=false;at=0;got=0;falls=0;bits.visible=false;
-  for(const c of coins){c.got=false;c.o.visible=true}
+  for(const c of coins){if(c.o.material!==M.gold)c.o.material.dispose();c.got=false;c.fade=0;c.o.visible=true;c.o.material=M.gold;c.o.position.copy(c.p);c.o.scale.setScalar(1)}
   checks.forEach((c,i)=>{c.hit=!i;c.flags.forEach(f=>f.material.color.set('#ffffff'))});
   moveAll(0); spawn(); $('coins').textContent=got+' / '+coins.length;
 }
@@ -327,7 +333,7 @@ function step(dt){
     if(n.y>.6){grounded=.08;surf.copy(vs);low=p.y}
   }
   for(const q of pads)if(p.y<q.y+1&&Math.abs(p.x-q.x)<q.w/2&&Math.abs(p.z-q.z)<q.l/2){v.z=Math.min(v.z,-14);boost=.9}
-  for(const c of coins)if(!c.got&&p.distanceToSquared(c.p)<1.1){c.got=true;c.o.visible=false;got++;$('coins').textContent=got+' / '+coins.length}
+  for(const c of coins)if(!c.got&&p.distanceToSquared(c.p)<1.1){c.got=true;c.fade=1;c.o.material=M.gold.clone();c.o.material.transparent=true;got++;$('coins').textContent=got+' / '+coins.length}
   checks.forEach((c,i)=>{if(!c.hit&&grounded>0&&p.z<c.p.z&&p.z>c.p.z-6){c.hit=true;at=i;c.flags.forEach(f=>f.material.color.copy(lin('#2fbf5b')));toast('Checkpoint')}});
   if(!moved&&Math.hypot(v.x,v.z)>.3&&hold<=0)moved=true; if(moved)time+=dt;
   if(p.y<low-9){falls++;spawn();toast('Back to the flag')}
@@ -393,7 +399,20 @@ function size(){
 function render(dt){
   for(const s of movers)if(s.mesh){s.mesh.position.copy(s.c);s.mesh.quaternion.copy(s.q);if(s.roll)s.mesh.rotation.z=s.roll(clock)}
   for(const h of hammers)h.g.rotation.z=h.ang(clock);
-  for(const h of passed){const show=h.z<p.z+1.6;for(const o of h.parts)o.visible=show}   // hidden once passed, so they never block the camera
+  // tall obstacles fade out as the marble rolls through, so they are clear before the camera reaches them
+  for(const h of passed){
+    const u=clamp((h.z-p.z+.3)/4.8,0,1), want=1-u*u*(3-2*u);
+    h.o+=(want-h.o)*(1-Math.exp(-dt*14)); if(Math.abs(want-h.o)<.004)h.o=want;
+    if(h.o===h.shown)continue; h.shown=h.o;
+    for(const m of h.mats){m.opacity=h.o;m.transparent=h.o<1}
+    for(const o of h.meshes){o.visible=h.o>0;o.castShadow=h.o>.4}
+  }
+  // a collected coin floats up, grows and fades
+  for(const c of coins)if(c.fade>0){
+    c.fade=Math.max(0,c.fade-dt/.45); const k=1-c.fade;
+    c.o.position.y=c.p.y+1.3*k*(2-k); c.o.scale.setScalar(1+.5*k); c.o.rotation.y+=dt*9; c.o.material.opacity=c.fade;
+    if(!c.fade){c.o.visible=false;c.o.material.dispose();c.o.material=M.gold}
+  }
   marble.position.copy(p);
   // roll without slipping: spin about the axis across the direction of travel
   const dx=v.x-surf.x,dz=v.z-surf.z,sp=Math.hypot(dx,dz);
@@ -417,7 +436,7 @@ function frame(now){
 addEventListener('resize',size); size(); build(clamp(Math.round(+saved('marble-run-level'))||1,1,LEVELS.length)-1); marks(); reset(); snapCam();
 $('ct').textContent=level?title():'Marble sky run';
 $('go').disabled=false; $('go').textContent='Start'; requestAnimationFrame(frame);
-window.marbleRun={p,v,tilt,step,get solids(){return solids},get route(){return route},get checks(){return checks},get coins(){return coins},clock:()=>clock,pickLevel,mode:()=>mode,info:()=>({time,falls,got,at}),surfY:()=>low,setSpeed:i=>{speed=i}};
+window.marbleRun={get passed(){return passed},p,v,tilt,step,get solids(){return solids},get route(){return route},get checks(){return checks},get coins(){return coins},clock:()=>clock,pickLevel,mode:()=>mode,info:()=>({time,falls,got,at}),surfY:()=>low,setSpeed:i=>{speed=i}};
 }
 }
 </script></body></html>
