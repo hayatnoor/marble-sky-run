@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Marble sky run</title>
-<meta name="claude:search" content="A 3D rolling-ball obstacle course played by tilting a phone. A chase camera sits above and behind a glass marble as it rolls along a floating track in the sky, past sliding blocks, jumps, spinning bars, stompers and swinging hammers to a finish arch. Twenty levels, ten straight and ten winding with banked turns, get steadily harder, with coins, best times, five speeds and a choice of marble styles. Dragging or arrow keys work without a tilt sensor. Similar to Going Balls; also called a marble run or ball balance game.">
+<meta name="claude:search" content="A 3D rolling-ball obstacle course played by tilting a phone. A chase camera sits above and behind a glass marble as it rolls along a floating track in the sky, past sliding blocks, jumps, spinning bars, stompers and swinging hammers to a finish arch. Twenty levels, ten straight and ten winding with banked turns, get steadily harder, with coins, best times, five speeds and a choice of marble styles. Up to four friends can race online from a shared link. Dragging or arrow keys work without a tilt sensor. Similar to Going Balls; also called a marble run or ball balance game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -12,7 +12,7 @@
 <style>
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;touch-action:none}
-#card,#shop,#lvls{touch-action:pan-y}
+#card,#shop,#lvls,#race{touch-action:pan-y}
 body{margin:0;color-scheme:light;background:linear-gradient(#1583d1,#8fdcf0 60%,#ffe2b5);color:#16314f;font:500 16px/1.4 Fredoka,"Trebuchet MS",sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #hud{position:fixed;inset:0 0 auto;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left));display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;pointer-events:none}
@@ -29,8 +29,8 @@ button:focus-visible{outline:3px solid #ff4d5e;outline-offset:2px}
 #level{width:40px;height:40px;border-radius:50%;background:#c9e265;border:3px solid #16314f;position:relative}
 #level i{position:absolute;left:10px;top:10px;width:14px;height:14px;border-radius:50%;background:#f8ffdc;border:2px solid #16314f}
 #toast{position:fixed;left:0;right:0;top:22%;text-align:center;font-size:30px;font-weight:600;color:#fff;text-shadow:0 2px 0 #0b4a7c;pointer-events:none;opacity:0;transition:opacity .25s}
-#card,#shop,#lvls{position:fixed;inset:0;margin:auto;width:min(88%,350px);height:max-content;max-height:calc(94% - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:auto;background:#fff;border-radius:22px;padding:22px;text-align:center;box-shadow:0 10px 0 #0b4a7c}
-h1,#shop h2,#lvls h2{margin:0 0 6px;font-size:32px;line-height:1.05;font-weight:600}
+#card,#shop,#lvls,#race{position:fixed;inset:0;margin:auto;width:min(88%,350px);height:max-content;max-height:calc(94% - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:auto;background:#fff;border-radius:22px;padding:22px;text-align:center;box-shadow:0 10px 0 #0b4a7c}
+h1,#shop h2,#lvls h2,#race h2{margin:0 0 6px;font-size:32px;line-height:1.05;font-weight:600}
 #card p{margin:0 0 14px}
 #lvls .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:12px}
 #lvls .grid button{padding:0;border-radius:14px}
@@ -50,19 +50,50 @@ h1,#shop h2,#lvls h2{margin:0 0 6px;font-size:32px;line-height:1.05;font-weight:
 #styles canvas{width:100%;max-width:56px}
 #styles button[aria-pressed=true]{background:#16314f;color:#fff}
 #done,#back{width:100%;background:#d92b40;color:#fff;font-size:19px;min-height:54px}
+#friends{width:100%;margin-bottom:12px}
+#race p{margin:0 0 12px}
+#race label{display:block;text-align:left;margin-bottom:4px}
+#race input,#race select{font:inherit;font-size:16px;width:100%;min-height:44px;border:2px solid #b9cadb;border-radius:14px;padding:6px 12px;background:#fff;color:#16314f;-webkit-user-select:text;user-select:text}
+#race input:focus-visible,#race select:focus-visible{outline:3px solid #ff4d5e;outline-offset:1px}
+#race .main{width:100%;background:#d92b40;color:#fff;font-size:19px;min-height:54px;margin:12px 0}
+#race .main:disabled{opacity:.5}
+#race .row{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+#rjoin{margin-bottom:12px}#rjoin .row{margin:0}#rcode{text-transform:uppercase}
+#rtag{flex:1;font-size:26px;font-weight:600;line-height:1.1;letter-spacing:.06em}
+#rlink{margin-bottom:12px}
+#race select{padding:6px 4px 6px 10px}#rlevel{flex:1.5}#rspeed{flex:1}
+#rlist{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}
+#rlist li{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 12px;border-radius:14px;background:#e4eef7;text-align:left}
+#rlist li.none{background:none;border:2px dashed #b9cadb;color:#4d6680}
+#rlist canvas{width:32px;height:32px;flex:none}
+#rlist b{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rlist i{width:12px;height:12px;border-radius:50%;flex:none}
+#rlist span{font-variant-numeric:tabular-nums}
+#rback{width:100%}
+#dots{position:relative;height:0;max-width:420px;margin:auto}
+#dots i{position:absolute;top:-15px;width:18px;height:18px;margin-left:-9px;border-radius:50%;border:3px solid #fff}
 #more{display:flex;gap:8px;margin-top:10px}#more button{flex:1}
 [hidden]{display:none!important}
 </style></head><body>
 <canvas id="view" aria-label="A marble on a floating obstacle course, seen from above and behind"></canvas>
-<div id="hud"><div><div id="time">0.0</div><div id="coins">0</div></div><div><div id="lv">Level 1</div><div id="prog"><i id="bar"></i></div></div><button id="menu">Menu</button></div>
+<div id="hud"><div><div id="time">0.0</div><div id="coins">0</div></div><div><div id="lv">Level 1</div><div id="prog"><i id="bar"></i></div><div id="dots" aria-hidden="true"></div></div><button id="menu">Menu</button></div>
 <div id="toast" role="status"></div>
 <button id="flat"><span id="level" aria-hidden="true"><i id="bub"></i></span>Recenter</button>
 <div id="card"><h1 id="ct">Marble sky run</h1><p id="cp">Hold your phone however is comfortable and tap Start. Tip the top away to roll forward, and side to side to steer.</p>
 <button id="pick"><span id="pickName">Level 1</span></button>
 <div id="speeds" role="group" aria-label="Marble speed, 1 slowest to 5 fastest"><span>Speed</span></div>
 <button id="look" hidden><canvas id="lookPic" width="112" height="112" aria-hidden="true"></canvas><span>Marble: <span id="lookName"></span></span></button>
+<button id="friends" hidden>Race friends</button>
 <p id="best">No best yet</p><button id="go" disabled>Loading</button>
 <div id="more"><button id="again" hidden>Restart</button></div></div>
+<div id="race" role="dialog" aria-label="Race friends" hidden><h2 id="rt">Race friends</h2><p id="rp"></p>
+<div id="rhome"><label for="rname">Your name</label><input id="rname" maxlength="12" autocomplete="nickname" placeholder="Marble fan">
+<button id="rcreate" class="main">Create a race</button>
+<div id="rjoin"><label for="rcode">Have a code?</label><div class="row"><input id="rcode" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123"><button id="rgo">Join</button></div></div></div>
+<div id="rroom"><div class="row" id="rinvite"><div id="rtag"></div><button id="rshare">Share link</button></div><input id="rlink" readonly aria-label="Race link" hidden>
+<ul id="rlist"></ul><div class="row" id="rset"><select id="rlevel" aria-label="Level"></select><select id="rspeed" aria-label="Speed"></select></div><p id="rinfo"></p>
+<button id="rstart" class="main">Start race</button></div>
+<button id="rback">Back</button></div>
 <div id="lvls" role="dialog" aria-label="Choose a level" hidden><h2>Choose a level</h2><p>Straight courses</p><div class="grid" id="levels"></div><p>Winding courses</p><div class="grid" id="levels2"></div><button id="back">Back</button></div>
 <div id="shop" role="dialog" aria-label="Choose a marble" hidden><h2>Choose a marble</h2><div id="styles"></div><button id="done">Done</button></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
@@ -104,7 +135,7 @@ function onTilt(e){
   // which way gravity points: x across the screen, y down the screen, z into it
   const g=spin({x:Math.cos(b)*Math.sin(c),y:Math.sin(b),z:Math.cos(b)*Math.cos(c)},angle());
   input='tilt'; if(gotTilt){gotTilt(true);gotTilt=null}
-  if(p!==lastPose){lastPose=p;base=null;if(cal)cal.s=[];else if(mode==='play')steady()}   // turned or unfolded mid-run
+  if(p!==lastPose){lastPose=p;base=null;if(cal)cal.s=[];else if(mode==='play')steady();else if(mode==='count')cal={s:[],from:performance.now(),done(){}}}   // turned or unfolded mid-run
   if(cal){measure(g,p);return}
   if(!base)return;
   const h=hold_(spin(g,extraTurn(p))); tilt.x=soft(h.roll-base.roll); tilt.y=soft(wrap(h.pitch-base.pitch));
@@ -418,8 +449,9 @@ const marble=new THREE.Mesh(new THREE.SphereGeometry(RAD,36,24),STYLES[0].mat); 
   for(const t of STYLES){ ball.material=t.mat; gl.render(sc,cm); t.pic=document.createElement('canvas'); t.pic.width=t.pic.height=112;
     const k=t.pic.getContext('2d'); k.beginPath(); k.arc(56,56,54.5,0,7); k.clip(); k.drawImage(gl.domElement,0,0,112,112);
     const b=document.createElement('button'); b.id='style-'+t.id; b.append(t.pic,t.name); b.onclick=()=>wear(t); $('styles').append(b); } }
+let marbleStyle='swirl';
 function wear(t){
-  marble.material=t.mat; store('marble-style',t.id);
+  marbleStyle=t.id; marble.material=t.mat; store('marble-style',t.id);
   for(const o of STYLES)$('style-'+o.id).setAttribute('aria-pressed',o===t);
   $('lookName').textContent=t.name; const k=$('lookPic').getContext('2d'); k.clearRect(0,0,112,112); k.drawImage(t.pic,0,0);
 }
@@ -436,6 +468,7 @@ const STEP=1/240, GRAV=20;
 const SPEEDS=[{pull:15,max:6},{pull:20,max:8},{pull:27,max:10.5},{pull:36,max:13.5},{pull:48,max:17}];
 const p=V(), v=V(), surf=V(), a=V(), n=V(), vs=V(), prev=V();
 let clock=0, time=0, moved=false, grounded=0, boost=0, hold=0, low=0, at=0, got=0, falls=0;
+let race=null;          // the online race being played, or null when playing alone
 let prog=0, head=0;    // how far along the course the marble is, and the heading that steering and camera use
 // nearest point on the course, looking only near the last one so that neighbouring turns are not confused
 function track(){
@@ -453,7 +486,7 @@ function moveAll(dt){
     if(m.a!==undefined){s.q.setFromAxisAngle(V(0,1,0),m.a);s.qi.copy(s.q).invert()}
   }
 }
-function spawn(){p.copy(checks[at].p);p.y+=1.2;v.set(0,0,0);surf.set(0,0,0);low=checks[at].p.y;boost=0;hold=.5;prog=checks[at].s;head=checks[at].yaw}
+function spawn(){p.copy(checks[at].p);p.y+=1.2;v.set(0,0,0);surf.set(0,0,0);low=checks[at].p.y;boost=0;hold=.5;prog=checks[at].s;head=checks[at].yaw;if(race&&!at)p.x+=(race.slot-1.5)*1.3}   // racers line up side by side
 function reset(){
   clock=time=0;moved=false;at=0;got=0;falls=0;bits.visible=false;
   for(const c of coins){if(c.o.material!==M.gold)c.o.material.dispose();c.got=false;c.fade=0;c.o.visible=true;c.o.material=M.gold;c.o.position.copy(c.p);c.o.scale.setScalar(1)}
@@ -506,7 +539,7 @@ function step(dt){
   for(const q of pads)if(p.y<q.p.y+1&&Math.abs(across(q))<q.w/2&&Math.abs(ahead(q))<q.l/2){const x=-Math.sin(q.yaw),z=-Math.cos(q.yaw),k=14-(v.x*x+v.z*z);if(k>0){v.x+=k*x;v.z+=k*z}boost=.9}
   for(const c of coins)if(!c.got&&p.distanceToSquared(c.p)<1.1){c.got=true;c.fade=1;c.o.material=M.gold.clone();c.o.material.transparent=true;got++;$('coins').textContent=got+' / '+coins.length}
   checks.forEach((c,i)=>{if(!c.hit&&grounded>0&&ahead(c)>0&&ahead(c)<6&&Math.abs(across(c))<8){c.hit=true;at=i;c.flags.forEach(f=>f.material.color.copy(lin('#2fbf5b')));toast('Checkpoint')}});
-  if(!moved&&Math.hypot(v.x,v.z)>.3&&hold<=0)moved=true; if(moved)time+=dt;
+  if(!moved&&Math.hypot(v.x,v.z)>.3&&hold<=0)moved=true; if(moved&&!race)time+=dt;   // races run on the real clock instead
   if(p.y<low-9||p.y<courseAt(prog).y-5.5){   // the second test stops a fall before it reaches a lower part of a winding course
     falls++;spawn();toast('Back to the flag')}
   if(prog>goal.s-6&&ahead(goal)>0&&Math.abs(across(goal))<6&&p.y>goal.p.y-1)win();
@@ -530,9 +563,11 @@ function pickLevel(n){cal=null;$('lvls').hidden=true;mode='ready';build(n);store
 const HINTS=['A gentle course to get the feel of tilting.','Blocks start to slide. Wait for a clear side.','Hit the boost pad straight on to clear the jump.','Watch the hammers, and ride the moving platform across.','A bit of everything.','Stompers: roll under while they are up.','Two arms on the spinner now. Keep moving with it.','Longer, faster and narrower.','The bridge is less than two marbles wide.','Everything, at full tilt.'];
 function marks(){$('lvls').querySelectorAll('.grid button').forEach((b,i)=>b.setAttribute('aria-pressed',i===level));$('lv').textContent='Level '+(level+1);$('pickName').textContent=title();
   $('speeds').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i+1===speed));showBest()}
+function confetti(){ bitP.forEach(b=>{b.p.set(goal.p.x+(Math.random()-.5)*7,p.y+4,goal.p.z+(Math.random()-.5)*7);b.v.set((Math.random()-.5)*7,Math.random()*7,(Math.random()-.5)*7)}); bits.visible=true; }
 function win(){
+  if(race){crossLine();return}
   mode='won'; const t=+time.toFixed(1), old=getBest(), rec=!old||t<old; if(rec)store(key(),t); showBest();
-  bitP.forEach(b=>{b.p.set(goal.p.x+(Math.random()-.5)*7,p.y+4,goal.p.z+(Math.random()-.5)*7);b.v.set((Math.random()-.5)*7,Math.random()*7,(Math.random()-.5)*7)}); bits.visible=true;
+  confetti();
   try{navigator.vibrate?.([30,40,60])}catch{}
   setTimeout(()=>{if(mode==='won')card(`Level ${level+1} complete`,`${t.toFixed(1)} seconds, ${got} of ${coins.length} coins, ${falls===1?'1 fall':falls+' falls'}.${old&&rec?' A new best time.':''}`,level+1<LEVELS.length?'Next level':'Play again')},1300);
 }
@@ -540,7 +575,9 @@ let told=false, retried=false;
 function resume(){ if(mode!=='pause'){reset();snapCam()} tilt.x=tilt.y=0;$('card').hidden=true;if(listening)steady();else mode='play';$('go').blur();try{navigator.wakeLock?.request('screen').catch(()=>{})}catch{} }
 // hold the marble still until the phone is steady, then centre on that grip and go
 function steady(){ mode='steady'; tilt.x=tilt.y=0; clearTimeout(toastT); $('toast').textContent='Hold steady'; $('toast').style.opacity=1; cal={s:[],from:performance.now(),done(){mode='play';toast('Go')}} }
-function pause(){ if(mode!=='play'&&mode!=='steady')return; mode='pause'; cal=null; $('toast').style.opacity=0; card('Paused','Carry on, or change the settings below.','Continue') }
+function pause(){
+  if(race){ if(mode==='play'||mode==='steady'){mode='pause';cal=null;$('toast').style.opacity=0} if(mode!=='count')openRace(); return }
+  if(mode!=='play'&&mode!=='steady')return; mode='pause'; cal=null; $('toast').style.opacity=0; card('Paused','Carry on, or change the settings below.','Continue') }
 $('go').onclick=async()=>{
   if(mode==='won'&&level+1<LEVELS.length){pickLevel(level+1);return}
   if(told||listening){resume();return}
@@ -555,6 +592,213 @@ $('go').onclick=async()=>{
 $('menu').onclick=pause; $('again').onclick=()=>{mode='ready';resume()};
 $('flat').onclick=()=>{if(listening&&mode==='play')steady();$('flat').blur()};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+
+// ================= racing friends =================
+// The player who creates a race is the hub: everyone else connects to them with PeerJS, and they pass on
+// positions and results. Marbles do not touch each other. Obstacles run on the race clock, so they match for everyone.
+const MAXP=4, NET='marble-sky-run-v1-', LETTERS='ABCDEFGHJKMNPQRSTUVWXYZ23456789', COLORS=['#ff4d5e','#ffb400','#2fbf5b','#a56bff'];
+const NETOPTS=()=>({...(window.marbleNet||{})});   // tests point this at a local server
+const cleanName=v=>String(v??'').replace(/\s+/g,' ').trim().slice(0,12), cleanCode=v=>String(v??'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
+const styleOf=id=>STYLES.find(t=>t.id===id)||STYLES[0], num=v=>Number.isFinite(v)?v:0, ord=n=>['1st','2nd','3rd','4th'][n-1];
+const say=(c,m)=>{if(c&&c.open)try{c.send(m)}catch{}};
+let peerLib=null;
+const loadPeer=()=>peerLib||(peerLib=new Promise((ok,no)=>{const e=document.createElement('script');e.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';e.integrity='sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR';e.crossOrigin='anonymous';e.onload=ok;e.onerror=()=>{peerLib=null;e.remove();no()};document.head.append(e)}));
+// a private token, so someone who drops out gets their own place back
+const myKey=(()=>{let k=null;try{k=sessionStorage.getItem('marble-race-key')}catch{} if(!k){k=[...crypto.getRandomValues(new Uint8Array(12))].map(b=>b.toString(16).padStart(2,'0')).join('');try{sessionStorage.setItem('marble-race-key',k)}catch{}}return k})();
+const solo={level:0,speed:3};
+const me=()=>race.players.find(q=>q.slot===race.slot), racers=()=>race.players.filter(q=>q.racing);
+const standing=()=>[...racers()].sort((a,b)=>(a.dnf-b.dnf)||((a.t||1e9)-(b.t||1e9))||((b.slot===race.slot?prog:b.g||0)-(a.slot===race.slot?prog:a.g||0)));
+
+async function enter(host){
+  const name=cleanName($('rname').value)||'Marble fan', code=host?[...crypto.getRandomValues(new Uint8Array(6))].map(n=>LETTERS[n%LETTERS.length]).join(''):cleanCode($('rcode').value);
+  if(!host&&code.length!==6){$('rp').textContent='Enter the 6 letters and numbers from the race code.';return}
+  store('marble-name',cleanName($('rname').value));
+  const buttons=[$('rcreate'),$('rgo')]; buttons.forEach(b=>b.disabled=true); $('rp').textContent='Connecting…';
+  // the tap that got us here also turns on the tilt sensor, so everyone in the lobby is ready to go
+  if(!told&&!listening){const t=await startTilt(); if(t==='retry'&&!retried){retried=true;buttons.forEach(b=>b.disabled=false);$('rp').textContent='Tap once more to turn on the tilt sensor.';return} if(t!=='on')told=true}
+  try{await loadPeer()}catch{buttons.forEach(b=>b.disabled=false);$('rp').textContent='Could not load online play. Check your connection and try again.';return}
+  buttons.forEach(b=>b.disabled=false);
+  solo.level=level; solo.speed=speed;
+  race={host,code,n:0,phase:'lobby',level,speed,slot:host?0:-1,players:[],myT:0,go:0,note:'',tries:0,seen:performance.now(),ghosts:new Map()};
+  if(host)race.players=[{key:myKey,slot:0,name,style:marbleStyle,host:true,racing:false,t:0,dnf:false}];
+  race.name=name; race.beat=setInterval(beat,1500); race.feed=setInterval(feed,70);
+  (host?openHost:openGuest)(); paintRace();
+}
+// ----- the hub
+function openHost(){
+  const R=race, pr=R.peer=new Peer(NET+R.code,NETOPTS());
+  pr.on('open',()=>{R.online=true;paintRace()});
+  pr.on('connection',c=>{c.on('data',m=>{if(race===R&&m&&typeof m==='object')hear(c,m)});const gone=()=>{const q=R.players.find(q=>q.conn===c);if(q){q.conn=null;q.gone=performance.now();if(race===R)tell()}};c.on('close',gone);c.on('error',gone)});
+  // a phone that was in the background loses the matchmaking server; pick it up again
+  pr.on('disconnected',()=>setTimeout(()=>{if(race===R&&R.peer===pr&&!pr.destroyed&&pr.disconnected)pr.reconnect()},1200));
+  pr.on('error',e=>{if(race!==R)return;if(e.type==='browser-incompatible'){R.note='This browser does not support online play.';paintRace();return}setTimeout(()=>{if(race===R&&R.peer===pr&&pr.destroyed)openHost()},3000)});
+}
+function hear(c,m){
+  let q=race.players.find(q=>q.conn===c);
+  if(m.t==='hi'&&typeof m.key==='string'&&m.key.length<64&&m.key!==myKey){
+    q=race.players.find(q=>q.key===m.key);
+    if(!q){
+      if(race.players.length>=MAXP){say(c,{t:'full'});setTimeout(()=>c.close(),800);return}
+      let slot=0;while(race.players.some(q=>q.slot===slot))slot++;
+      q={key:m.key,slot,racing:false,t:0,dnf:false}; race.players.push(q);
+    }else if(q.conn&&q.conn!==c){const old=q.conn;q.conn=null;old.close()}
+    q.conn=c;q.gone=0;q.seen=performance.now();q.name=cleanName(m.name)||'Marble fan';q.style=styleOf(m.style).id;
+    if(q.racing&&!q.t&&!q.dnf&&race.phase==='race'){if(m.n!==race.n)q.dnf=true;else if(m.f>1)q.t=num(m.f)}   // a reloaded page has lost its run
+    tell();
+  }
+  if(!q)return; q.seen=performance.now();
+  if(m.t==='s'&&Array.isArray(m.a))take(q,m.a);
+  else if(m.t==='f'&&m.n===race.n&&q.racing&&!q.t&&!q.dnf&&m.f>1){q.t=num(m.f);tell()}
+  else if(m.t==='bye'){race.players=race.players.filter(o=>o!==q);c.close();tell()}
+}
+// send everyone the current room, closing the race once nobody is still running
+function tell(){
+  if(race.phase==='race'&&racers().every(q=>q.t||q.dnf)&&(me().t||me().dnf))race.phase='lobby';
+  const players=race.players.map(q=>({slot:q.slot,name:q.name,style:q.style,host:!!q.host,racing:q.racing,t:q.t,dnf:q.dnf,gone:!!q.gone}));
+  for(const q of race.players)say(q.conn,{t:'room',n:race.n,phase:race.phase,level:race.level,speed:race.speed,you:q.slot,players});
+  paintRace();
+}
+function startRace(){
+  if(!race.host||race.phase!=='lobby'||race.players.filter(q=>!q.gone).length<2)return;
+  race.n++; race.phase='race'; for(const q of race.players){q.racing=!q.gone;q.t=0;q.dnf=false;q.g=0}
+  tell(); for(const q of race.players)if(q.racing)say(q.conn,{t:'go',n:race.n});
+  countdown();
+}
+function endRace(){ for(const q of racers())if(!q.t)q.dnf=true; if(race.running){race.running=false;mode='won'} tell() }
+// ----- everyone else
+function openGuest(){
+  const R=race; if(R.peer)R.peer.destroy(); R.conn=null; R.seen=performance.now();
+  const pr=R.peer=new Peer(NETOPTS()), again=()=>{if(race===R&&R.peer===pr&&!R.wait)R.wait=setTimeout(()=>{R.wait=0;R.tries++;if(race===R)openGuest()},2500)};
+  if(R.tries>2){R.note='Still looking for this race. Check the code, and ask the host to keep the game open.';paintRace()}
+  pr.on('open',()=>{const c=R.conn=pr.connect(NET+R.code,{serialization:'json',reliable:true});
+    c.on('open',()=>say(c,{t:'hi',key:myKey,name:R.name,style:marbleStyle,n:R.n,f:R.myT}));
+    c.on('data',m=>{if(race===R&&m&&typeof m==='object')obey(m)}); c.on('close',again); c.on('error',again)});
+  pr.on('error',e=>{if(e.type==='browser-incompatible'){R.note='This browser does not support online play.';paintRace()}else again()});
+}
+function obey(m){
+  race.seen=performance.now();
+  if(m.t==='room'&&Array.isArray(m.players)){
+    race.tries=0;race.note='';race.joined=true;race.slot=clamp(num(m.you)|0,0,MAXP-1);race.phase=m.phase==='race'?'race':'lobby';race.n=num(m.n);
+    race.level=clamp(num(m.level)|0,0,LEVELS.length-1);race.speed=clamp(num(m.speed)|0,1,5);
+    race.players=m.players.slice(0,MAXP).map(q=>({...(race.players.find(o=>o.slot===q.slot)||{}),slot:clamp(num(q.slot)|0,0,MAXP-1),name:cleanName(q.name),style:styleOf(q.style).id,host:!!q.host,racing:!!q.racing,t:num(q.t),dnf:!!q.dnf,gone:!!q.gone}));
+    if(race.phase==='lobby'&&(mode==='play'||mode==='steady'||mode==='pause'||mode==='count')&&race.running){mode='won';race.running=false;openRace()}   // the host ended it
+    paintRace();
+  }else if(m.t==='go'){race.n=num(m.n);countdown()}
+  else if(m.t==='S'&&Array.isArray(m.a)){for(const a of m.a){const q=Array.isArray(a)&&race.players.find(q=>q.slot===a[0]);if(q&&q.slot!==race.slot)take(q,a.slice(1))}}
+  else if(m.t==='full'){leaveRace('That race already has 4 players.')}
+  else if(m.t==='end'){leaveRace('The host closed the race.')}
+}
+// ----- shared
+function take(q,a){ a=a.slice(0,7).map(num); if(a.length<7)return; q.g=a[6]; q.net={x:a[0],y:a[1],z:a[2],vx:a[3],vy:a[4],vz:a[5],at:performance.now()} }
+const round2=v=>Math.round(v*100)/100, mine=()=>[p.x,p.y,p.z,v.x,v.y,v.z,prog].map(round2);
+function feed(){   // positions, about 14 times a second
+  if(!race||race.phase!=='race')return;
+  if(!race.host){if(race.running||mode==='won')say(race.conn,{t:'s',a:mine()});return}
+  const a=racers().filter(q=>q.host||q.net).map(q=>q.host?[q.slot,...mine()]:[q.slot,q.net.x,q.net.y,q.net.z,q.net.vx,q.net.vy,q.net.vz,q.g]);
+  for(const q of race.players)say(q.conn,{t:'S',a});
+}
+function beat(){   // notice players who dropped out
+  const now=performance.now(); if(!race)return;
+  if(race.last&&now-race.last>5000){race.seen=now;for(const q of race.players)if(q.seen)q.seen=now}   // we were asleep, not them
+  race.last=now;
+  if(!race.host){say(race.conn,{t:'p'}); if(now-race.seen>9000&&!race.wait)openGuest(); return}
+  let changed=false;
+  for(const q of [...race.players]){ if(q.host)continue; say(q.conn,{t:'p'});
+    if(!q.gone&&now-q.seen>9000){q.gone=now;changed=true}
+    else if(q.gone&&q.conn&&now-q.seen<3000){q.gone=0;changed=true}
+    else if(q.gone&&race.phase==='race'&&q.racing&&!q.t&&!q.dnf&&now-q.gone>25000){q.dnf=true;changed=true}
+    else if(q.gone&&race.phase==='lobby'&&now-q.gone>60000){race.players=race.players.filter(o=>o!==q);changed=true} }
+  if(changed)tell();
+}
+function countdown(){
+  for(const id of ['card','shop','lvls','race'])$(id).hidden=true; document.activeElement?.blur?.();
+  speed=race.speed; build(race.level); marks(); race.myT=0; race.running=true; clearGhosts();
+  for(const q of race.players){q.net=null;q.g=0}
+  mode='count'; tilt.x=tilt.y=0; reset(); snapCam(); race.go=performance.now()+3300; race.shown=''; time=0;
+  if(listening)cal={s:[],from:performance.now(),done(){}};   // settle on the player's grip while the numbers run
+  try{navigator.wakeLock?.request('screen').catch(()=>{})}catch{}
+}
+function crossLine(){
+  mode='won'; race.running=false; race.myT=Math.max(1.01,round2((performance.now()-race.go)/1000)); time=race.myT; confetti(); try{navigator.vibrate?.([30,40,60])}catch{}
+  const q=me(); if(q&&race.host){q.t=race.myT;tell()}else{if(q)q.t=race.myT;say(race.conn,{t:'f',n:race.n,f:race.myT})}
+  const R=race; setTimeout(()=>{if(race===R&&mode==='won')openRace()},1300);
+}
+function leaveRace(why=''){
+  const R=race; if(!R)return;
+  if(R.host)for(const q of R.players)say(q.conn,{t:'end'}); else say(R.conn,{t:'bye'});
+  race=null; clearInterval(R.beat);clearInterval(R.feed);clearTimeout(R.wait); setTimeout(()=>R.peer?.destroy(),400);
+  for(const g of R.ghosts.values())dropGhost(g); $('dots').textContent=''; cal=null; $('toast').style.opacity=0;
+  if(location.search)history.replaceState(null,'',location.pathname);
+  speed=solo.speed; pickLevel(solo.level); $('rcode').value='';
+  if(why){$('card').hidden=true;openRace();$('rp').textContent=why}
+}
+// ----- other players' marbles
+function dropGhost(g){scene.remove(g.o,g.tag);g.o.material.dispose();g.tag.material.map.dispose();g.tag.material.dispose()}
+function clearGhosts(){for(const g of race.ghosts.values())dropGhost(g);race.ghosts.clear()}
+function ghost(q){
+  let g=race.ghosts.get(q.slot); if(g)return g;
+  const m=styleOf(q.style).mat.clone(); m.transparent=true; const o=new THREE.Mesh(marble.geometry,m); o.castShadow=true;
+  const map=paint(256,64,k=>{k.font='600 38px Fredoka, "Trebuchet MS", sans-serif';k.textAlign='center';k.textBaseline='middle';k.lineWidth=9;k.lineJoin='round';k.strokeStyle='#16314f';k.strokeText(q.name,128,34,244);k.fillStyle='#fff';k.fillText(q.name,128,34,244)});
+  const tag=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthWrite:false,fog:false})); tag.scale.set(2.4,.6,1); scene.add(o,tag);
+  g={o,tag,fresh:true}; race.ghosts.set(q.slot,g); return g;
+}
+const gt=V(), gd=V();
+function raceFrame(now,dt){
+  if(mode==='count'){
+    const left=race.go-now, t=left>3000?'Get ready':left>0?String(Math.ceil(left/1000)):'';
+    if(left<=0){mode='play';cal=null;hold=0;toast('Go!');if(listening&&!base)steady()}
+    else if(t!==race.shown){race.shown=t;clearTimeout(toastT);$('toast').textContent=t;$('toast').style.opacity=1}
+  }else if(race.running)time=Math.max(0,(now-race.go)/1000);
+  if(race.phase!=='race'&&mode!=='won')return;
+  for(const q of racers()){ if(q.slot===race.slot||!q.net)continue;
+    const g=ghost(q), age=Math.min(.25,(performance.now()-q.net.at)/1000); gt.set(q.net.x+q.net.vx*age,q.net.y+q.net.vy*age,q.net.z+q.net.vz*age);
+    gd.copy(g.o.position); if(g.fresh||gd.distanceTo(gt)>6){g.o.position.copy(gt);g.fresh=false}else g.o.position.lerp(gt,1-Math.exp(-dt*14));
+    gd.subVectors(g.o.position,gd); const l=Math.hypot(gd.x,gd.z); if(l>.0005&&l<3)g.o.quaternion.premultiply(dq.setFromAxisAngle(axis.set(gd.z/l,0,-gd.x/l),l/RAD));
+    // see through a rival that sits between the camera and your own marble
+    const near=g.o.position.distanceTo(p), o=clamp(near/2.4,.35,.95); g.o.material.opacity=q.gone?.25:o; g.tag.position.copy(g.o.position); g.tag.position.y+=1.05;
+  }
+  for(const [slot,g] of race.ghosts)if(!racers().some(q=>q.slot===slot)){dropGhost(g);race.ghosts.delete(slot)}
+  if(now-(race.hud||0)>150){ race.hud=now;
+    const st=standing(), k=st.findIndex(q=>q.slot===race.slot); if(k>=0)$('lv').textContent=`${ord(k+1)} of ${st.length}`;
+    const d=$('dots'); while(d.children.length>st.length)d.lastChild.remove(); while(d.children.length<st.length)d.append(document.createElement('i'));
+    st.forEach((q,i)=>{const e=d.children[st.length-1-i],g=q.slot===race.slot?prog:q.g||0;e.style.left=clamp((g-3)/(goal.s-3)*100,0,100)+'%';e.style.background=COLORS[q.slot]}) }
+}
+// ----- the race panel
+function openRace(){ for(const id of ['card','shop','lvls'])$(id).hidden=true; $('race').hidden=false; paintRace() }
+const link=()=>location.origin+location.pathname+'?race='+race.code;
+function paintRace(){
+  const R=race; $('rhome').hidden=!!R; $('rroom').hidden=!R; $('rback').textContent=R?'Leave race':'Back';
+  if(!R){$('rt').textContent='Race friends';$('rp').textContent='Up to 4 people on the same course. The fastest marble wins.';return}
+  const my=me(), live=R.phase==='race', paused=live&&R.running&&mode==='pause', done=my&&(my.t||my.dnf), over=!live&&R.players.some(q=>q.racing), st=standing();
+  const place=st.findIndex(q=>q.slot===R.slot)+1, waitFor=racers().filter(q=>!q.t&&!q.dnf).map(q=>q.name);
+  $('rt').textContent=paused?'The race is still on':done&&my.t&&(over||live)?`You finished ${ord(place)}`:over?'Race over':'Race lobby';
+  $('rp').textContent=R.note||(R.host?(R.online?(R.players.length<2?'Share the link, then keep this page open while friends join.':live?'':over?'Pick a course for the next race.':'Everyone here? Pick a course and start.'):'Setting up your race…'):!R.joined?'Joining the race…':'');
+  $('rp').hidden=!$('rp').textContent;
+  $('rtag').textContent=R.code; $('rinvite').hidden=live; $('rset').hidden=!R.host||live;
+  $('rlevel').value=R.level; $('rspeed').value=R.speed;
+  $('rinfo').textContent=live&&!paused?(done?(waitFor.length?'Still racing: '+waitFor.join(', '):''):my&&!my.racing?'A race is under way. You are in the next one.':''):!R.host&&R.joined&&!live?`Next: level ${R.level+1}, ${LEVELS[R.level].name}, speed ${R.speed}. Waiting for the host to start.`:'';
+  $('rinfo').hidden=!$('rinfo').textContent;
+  const b=$('rstart'); b.hidden=!(paused||R.host); b.textContent=paused?'Keep racing':live?'End race for everyone':over?'Race again':'Start race'; b.disabled=!paused&&!live&&R.players.filter(q=>!q.gone).length<2;
+  const list=$('rlist'); list.textContent='';
+  const order=[...st,...R.players.filter(q=>!q.racing).sort((a,b)=>a.slot-b.slot)];
+  for(const q of order){ const li=document.createElement('li'), c=document.createElement('canvas'), n=document.createElement('b'), i=document.createElement('i'), t=document.createElement('span');
+    c.width=c.height=112; c.getContext('2d').drawImage(styleOf(q.style).pic,0,0); n.textContent=q.name+(q.slot===R.slot?' (you)':''); i.style.background=COLORS[q.slot];
+    t.textContent=q.gone?'Reconnecting':q.racing?(q.t?q.t.toFixed(2)+' s':q.dnf?'Did not finish':'Racing'):q.host?'Host':'Ready'; li.append(i,c,n,t); list.append(li) }
+  if(!live&&R.players.length)for(let i=R.players.length;i<MAXP;i++){const li=document.createElement('li');li.className='none';li.textContent='Open spot';list.append(li)}
+}
+LEVELS.forEach((l,i)=>$('rlevel').add(new Option(`${i+1}. ${l.name}`,i))); for(let i=1;i<=5;i++)$('rspeed').add(new Option('Speed '+i,i));
+$('rlevel').onchange=()=>{if(race?.host){race.level=+$('rlevel').value;tell()}}; $('rspeed').onchange=()=>{if(race?.host){race.speed=+$('rspeed').value;tell()}};
+$('rname').value=cleanName(saved('marble-name'));
+$('friends').hidden=!!window.claude;   // pages inside Claude cannot open peer connections
+$('friends').onclick=openRace; $('rcreate').onclick=()=>enter(true); $('rgo').onclick=()=>enter(false);
+$('rcode').onkeydown=e=>{if(e.key==='Enter')enter(false)};
+$('rback').onclick=()=>{if(race)leaveRace();$('race').hidden=true;$('card').hidden=false};
+$('rstart').onclick=()=>{ if(mode==='pause'&&race.running){$('race').hidden=true;if(listening)steady();else mode='play'} else if(race.phase==='race')endRace(); else startRace() };
+$('rshare').onclick=async()=>{
+  const url=link(), b=$('rshare');
+  try{ if(navigator.share){await navigator.share({title:'Marble sky run',text:'Race me in Marble sky run!',url});return} }catch(e){if(e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(url);b.textContent='Link copied';setTimeout(()=>b.textContent='Share link',1600)}catch{$('rlink').value=url;$('rlink').hidden=false;$('rlink').select()}
+};
 
 // ================= camera and drawing =================
 const look=V(), eye=V(), wantE=V(), wantL=V(), axis=V(), dq=new THREE.Quaternion(), mtx=new THREE.Matrix4(), eul=new THREE.Euler();
@@ -603,6 +847,7 @@ let last=0, acc=0;
 function frame(now){
   const dt=Math.min(.05,Math.max(0,(now-last)/1000)); last=now;
   if(mode==='steady'&&cal&&now-cal.from>3000){const d=cal.done;cal=null;d()}   // no readings arrived: carry on
+  if(race)raceFrame(now,dt);
   if(mode==='play'){ if(input!=='tilt'||!listening)handTilt(dt); for(acc+=dt;acc>=STEP&&mode==='play';acc-=STEP)step(STEP); }
   else if(mode==='won'){ // coast to a stop past the arch
     tilt.x=tilt.y=0; clock+=dt; v.x*=1-2*dt; v.z*=1-1.6*dt; v.y=0; p.addScaledVector(v,dt); const over=ahead(goal)-8.1; if(over>0){p.x+=Math.sin(goal.yaw)*over;p.z+=Math.cos(goal.yaw)*over} }
@@ -612,7 +857,9 @@ function frame(now){
 addEventListener('resize',size); size(); build(clamp(Math.round(+saved('marble-run-level'))||1,1,LEVELS.length)-1); marks(); reset(); snapCam();
 $('ct').textContent=level?'Level '+(level+1):'Marble sky run';
 $('go').disabled=false; $('go').textContent='Start'; requestAnimationFrame(frame);
-window.marbleRun={marble,get passed(){return passed},p,v,tilt,step,get solids(){return solids},get trail(){return trail},get path(){return path},get goal(){return goal},prog:()=>prog,head:()=>head,courseAt,get checks(){return checks},get coins(){return coins},clock:()=>clock,pickLevel,mode:()=>mode,info:()=>({time,falls,got,at}),surfY:()=>low,setSpeed:i=>{speed=i}};
+// arriving from a shared link
+{ const code=cleanCode(new URLSearchParams(location.search).get('race')); if(code&&!window.claude){$('rcode').value=code;openRace();$('rt').textContent='Join the race';$('rp').textContent='You have been invited. Add your name and tap Join.'} }
+window.marbleRun={get race(){return race},marble,get passed(){return passed},p,v,tilt,step,get solids(){return solids},get trail(){return trail},get path(){return path},get goal(){return goal},prog:()=>prog,head:()=>head,courseAt,get checks(){return checks},get coins(){return coins},clock:()=>clock,pickLevel,mode:()=>mode,info:()=>({time,falls,got,at}),surfY:()=>low,setSpeed:i=>{speed=i}};
 }
 }
 </script></body></html>

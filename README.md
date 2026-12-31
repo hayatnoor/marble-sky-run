@@ -4,6 +4,10 @@ A 3D rolling-ball obstacle course for phones, with 20 levels: 10 straight and 10
 
 The whole game is `index.html`, with no build step. Three.js loads from a CDN. Levels are lists of obstacle pieces in the `LEVELS` array.
 
+## Racing friends
+
+Up to four players race from a shared link. Browsers connect directly through [PeerJS](https://peerjs.com), using its free public server only to find each other. The player who creates the race passes positions and results between the others, so the race ends if they close the page.
+
 ## Run it locally
 
     python3 -m http.server
