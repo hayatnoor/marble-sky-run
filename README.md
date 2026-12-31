@@ -1,8 +1,8 @@
 # Marble sky run
 
-A 3D rolling-ball obstacle course for phones. Tilt to roll and steer the marble; drag or use the arrow keys where there is no motion sensor.
+A 3D rolling-ball obstacle course for phones, with 10 levels. Tilt to roll and steer the marble; drag or use the arrow keys where there is no motion sensor.
 
-The whole game is `index.html`, with no build step. Three.js loads from a CDN.
+The whole game is `index.html`, with no build step. Three.js loads from a CDN. Levels are lists of obstacle pieces in the `LEVELS` array.
 
 ## Run it locally
 

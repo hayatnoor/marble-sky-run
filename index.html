@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Marble sky run</title>
-<meta name="claude:search" content="A 3D rolling-ball obstacle course played by tilting a phone. A chase camera sits above and behind a glass marble as it rolls along a floating track in the sky, past sliding blocks, a jump, a spinning bar and swinging hammers to a finish arch, collecting coins. Five marble speeds. Dragging or arrow keys work without a tilt sensor. Similar to Going Balls; also called a marble run or ball balance game.">
+<meta name="claude:search" content="A 3D rolling-ball obstacle course played by tilting a phone. A chase camera sits above and behind a glass marble as it rolls along a floating track in the sky, past sliding blocks, jumps, spinning bars, stompers and swinging hammers to a finish arch. Ten levels get steadily harder, with coins, best times and five marble speeds. Dragging or arrow keys work without a tilt sensor. Similar to Going Balls; also called a marble run or ball balance game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
 <style>
@@ -13,6 +13,7 @@ body{margin:0;color-scheme:light;background:linear-gradient(#1583d1,#8fdcf0 60%,
 #time{font-size:30px;line-height:1;font-weight:600;font-variant-numeric:tabular-nums;color:#fff;text-shadow:0 2px 0 #0b4a7c;min-width:72px}
 #coins{color:#fff;text-shadow:0 1px 0 #0b4a7c;display:flex;align-items:center;gap:6px;margin-top:4px}
 #coins::before{content:"";width:14px;height:14px;border-radius:50%;background:#ffc928;border:2px solid #c98a00}
+#lv{color:#fff;text-align:center;line-height:1.2;margin-bottom:4px;text-shadow:0 1px 0 #0b4a7c}
 #prog{height:12px;border-radius:9px;background:#0b4a7c66;overflow:hidden;max-width:420px;width:100%;margin:auto}
 #prog i{display:block;height:100%;width:0;background:#fff;border-radius:9px}
 button{font:inherit;font-weight:600;border:0;border-radius:999px;min-height:44px;padding:8px 18px;cursor:pointer;background:#e4eef7;color:#16314f;pointer-events:auto;white-space:nowrap}
@@ -25,6 +26,9 @@ button:focus-visible{outline:3px solid #ff4d5e;outline-offset:2px}
 #card{position:fixed;inset:0;margin:auto;width:min(88%,350px);height:max-content;max-height:94%;overflow:auto;background:#fff;border-radius:22px;padding:22px;text-align:center;box-shadow:0 10px 0 #0b4a7c}
 h1{margin:0 0 6px;font-size:32px;line-height:1.05;font-weight:600}
 #card p{margin:0 0 14px}
+#levels{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:12px}
+#levels button{padding:0;border-radius:14px}
+#levels button[aria-pressed=true]{background:#16314f;color:#fff}
 #speeds{display:flex;justify-content:center;align-items:center;gap:6px;margin-bottom:14px}
 #speeds button{width:44px;padding:0}
 #speeds button[aria-pressed=true]{background:#16314f;color:#fff}
@@ -34,10 +38,11 @@ h1{margin:0 0 6px;font-size:32px;line-height:1.05;font-weight:600}
 [hidden]{display:none!important}
 </style></head><body>
 <canvas id="view" aria-label="A marble on a floating obstacle course, seen from above and behind"></canvas>
-<div id="hud"><div><div id="time">0.0</div><div id="coins">0</div></div><div id="prog"><i id="bar"></i></div><button id="menu">Menu</button></div>
+<div id="hud"><div><div id="time">0.0</div><div id="coins">0</div></div><div><div id="lv">Level 1</div><div id="prog"><i id="bar"></i></div></div><button id="menu">Menu</button></div>
 <div id="toast" role="status"></div>
 <button id="flat"><span id="level" aria-hidden="true"><i id="bub"></i></span>Recenter</button>
 <div id="card"><h1 id="ct">Marble sky run</h1><p id="cp">Tip the top of your phone away to roll forward, and side to side to steer. Reach the finish arch without falling off.</p>
+<div id="levels" role="group" aria-label="Level"></div>
 <div id="speeds" role="group" aria-label="Marble speed, 1 slowest to 5 fastest"><span>Speed</span></div>
 <p id="best">No best yet</p><button id="go" disabled>Loading</button>
 <div id="more"><button id="again" hidden>Restart</button><button id="fix" hidden>Fix tilt</button></div></div>
@@ -46,7 +51,7 @@ h1{margin:0 0 6px;font-size:32px;line-height:1.05;font-weight:600}
 {
 const $=i=>document.getElementById(i), clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const store=(k,v)=>{try{localStorage.setItem(k,v)}catch{}}, saved=k=>{try{return localStorage.getItem(k)}catch{return null}};
-function card(title,text,btn){$('ct').textContent=title;$('cp').textContent=text;$('go').textContent=btn;$('again').hidden=mode!=='pause';$('card').hidden=false}
+function card(title,text,btn){$('ct').textContent=title;$('cp').textContent=text;$('go').textContent=btn;$('again').hidden=mode!=='pause'&&mode!=='won';$('card').hidden=false}
 let mode='ready', speed=clamp(Math.round(+saved('tilt-maze-speed'))||3,1,5);
 
 // ================= tilt sensor =================
@@ -117,13 +122,12 @@ try{ gl=window.THREE&&new THREE.WebGLRenderer({canvas:view,antialias:true}); }ca
 if(!gl){ $('cp').textContent=window.THREE?'This browser could not start 3D graphics. Try another browser.':'The 3D library did not load. Check your connection and reload.'; $('go').textContent='Unavailable'; }
 else{
 // ================= scene =================
-const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z), HAZE='#c9ecee';
+const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 gl.shadowMap.enabled=true; gl.shadowMap.type=THREE.PCFSoftShadowMap; gl.outputEncoding=THREE.sRGBEncoding;
 const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(60,1,.1,260);
-scene.fog=new THREE.Fog(new THREE.Color(HAZE).convertSRGBToLinear(),45,190);
+scene.fog=new THREE.Fog('#ffffff',45,190); let world=new THREE.Group();   // world holds everything that belongs to the current level
 const paint=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'));const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.wrapS=t.wrapT=THREE.RepeatWrapping;return t};
-scene.background=paint(4,512,k=>{const g=k.createLinearGradient(0,0,0,512);g.addColorStop(0,'#0f78c8');g.addColorStop(.32,'#6fcfee');g.addColorStop(.5,HAZE);g.addColorStop(1,'#ffdca8');k.fillStyle=g;k.fillRect(0,0,4,512)});
-scene.add(new THREE.HemisphereLight('#ffffff','#ffd9b8',.68));
+const hemi=new THREE.HemisphereLight('#ffffff','#ffffff',.68); scene.add(hemi);
 const sun=new THREE.DirectionalLight('#fff3dc',.5); sun.castShadow=true; sun.shadow.mapSize.set(1024,1024);
 Object.assign(sun.shadow.camera,{left:-15,right:15,top:22,bottom:-15,near:1,far:70}); sun.shadow.bias=-.0015; scene.add(sun,sun.target);
 
@@ -133,19 +137,18 @@ const check=(a,b)=>paint(128,128,k=>{k.fillStyle=a;k.fillRect(0,0,128,128);k.fil
 const stripes=paint(128,128,k=>{k.fillStyle='#fff';k.fillRect(0,0,128,128);k.fillStyle='#e0263c';for(let i=-1;i<3;i++){k.beginPath();k.moveTo(i*64,0);k.lineTo(i*64+32,0);k.lineTo(i*64+96,128);k.lineTo(i*64+64,128);k.fill()}});
 const M={ sun:[mat('#fff',{map:check('#ffd257','#ffc02e')}),mat('#ee7a1b')], sea:[mat('#fff',{map:check('#d3f2ea','#aee3d8')}),mat('#0d9aa0')], pink:[mat('#fff',{map:check('#ffb3bd','#ff98a7')}),mat('#cf2f55')],
   rail:mat('#ffffff'), haz:mat('#fff',{map:stripes}), post:mat('#2b3f63'), gold:mat('#ffc928',{emissive:'#7a4d00'}), goal:mat('#fff',{map:check('#ffffff','#16314f')}) };
-const puffGeo=new THREE.IcosahedronGeometry(1,2);
 
 // box whose texture keeps the same scale on every face (one tile is 2 units)
 function boxMesh(w,h,l,m){
   const g=new THREE.BoxGeometry(w,h,l), u=g.attributes.uv, s=[[l,h],[l,h],[w,l],[w,l],[w,h],[w,h]];
   for(let i=0;i<24;i++)u.setXY(i,u.getX(i)*s[i>>2][0]/3,u.getY(i)*s[i>>2][1]/3);
-  const o=new THREE.Mesh(g,Array.isArray(m)?[m[1],m[1],m[0],m[1],m[1],m[1]]:m); o.castShadow=o.receiveShadow=true; scene.add(o); return o;
+  const o=new THREE.Mesh(g,Array.isArray(m)?[m[1],m[1],m[0],m[1],m[1],m[1]]:m); o.castShadow=o.receiveShadow=true; world.add(o); return o;
 }
 
-// ================= course =================
+// ================= course pieces =================
 // solids: boxes the marble can touch. move(t) returns a new centre (and optional spin) for moving ones.
-const solids=[], movers=[], checks=[], coins=[], pads=[], route=[];
-const cur=V(0,0,0);     // front edge of the course so far; the course runs towards -z
+let solids=[], movers=[], checks=[], coins=[], pads=[], route=[], hammers=[], passed=[], END=0, total=1;
+const cur=V();     // front edge of the course so far; the course runs towards -z
 function solid(c,h,m,o={}){
   const s={c:c.clone(),q:new THREE.Quaternion(),h,v:V(),w:0,mesh:m===null?null:boxMesh(h.x*2,h.y*2,h.z*2,m),...o};
   if(o.pitch)s.q.setFromAxisAngle(V(1,0,0),o.pitch);
@@ -163,77 +166,117 @@ function road(len,{w=7,drop=0,skin='sun',rail=false,dx=0}={}){
 }
 const coin=(x,y,z)=>coins.push({p:V(x,y+.75,z),got:false});
 const coinLine=(r,n,x=0)=>{for(let i=0;i<n;i++)coin(r.x+x,r.y,r.z-(i+.5)*r.len/n)};
-const block=(r,x,d,w,h=1.3,l=1.2)=>solid(V(r.x+x,r.y+h/2,r.z-d),V(w/2,h/2,l/2),M.haz);
-function check_(r,d=2){
-  const p=V(r.x,r.y,r.z-d), flags=[-1,1].map(s=>{const o=boxMesh(.14,2.4,.14,M.post);o.position.set(p.x+s*(r.w/2-.15),p.y+1.2,p.z);const f=boxMesh(.9,.55,.06,mat('#ffffff'));f.position.set(p.x+s*(r.w/2-.65),p.y+2.1,p.z);return f});
+const post=(w,h,l,x,y,z,m=M.post)=>{const o=boxMesh(w,h,l,m);o.position.set(x,y,z);return o};
+function flag(r,d=2){
+  const p=V(r.x,r.y,r.z-d), flags=[-1,1].map(s=>{post(.14,2.4,.14,p.x+s*(r.w/2-.15),p.y+1.2,p.z);return post(.9,.55,.06,p.x+s*(r.w/2-.65),p.y+2.1,p.z,mat('#ffffff'))});
   checks.push({p,flags,hit:false});
 }
-let r;
-// 1. warm up and slalom
-r=road(12,{rail:true}); checks.push({p:V(0,0,-3),flags:[],hit:true});
-r=road(10,{rail:true,drop:2.5}); coin(0,r.y-1.25,r.z-5);
-r=road(27); block(r,-1.75,6,3.5);coin(1.9,r.y,r.z-6);block(r,1.75,13.5,3.5);coin(-1.9,r.y,r.z-13.5);block(r,-1.75,21,3.5);coin(1.9,r.y,r.z-21);
-route.splice(-2,2,[1.9,r.z-6],[-1.9,r.z-13.5],[1.9,r.z-21],[0,r.z-26]);
-// 2. narrow bridge
-r=road(5,{skin:'sea'}); check_(r); r=road(15,{w:2.6,skin:'sea'}); coinLine(r,4);
-// 3. sliding blocks
-r=road(6,{skin:'pink'}); check_(r); r=road(28,{skin:'pink'});
-for(let i=0;i<3;i++){const c=V(r.x,r.y+.75,r.z-5-i*9);solid(c,V(1.3,.75,.7),M.haz,{dodge:true,move:t=>({x:c.x+2.2*Math.sin(t*(1.25+i*.15)+i*2),y:c.y,z:c.z})});coin(r.x,r.y,r.z-9.5-i*9)}
-// 4. boost and jump
-r=road(9,{drop:2,rail:true}); r=road(12,{rail:true}); check_(r); pads.push({x:r.x,y:r.y,z:r.z-10,w:3.5,l:2});
-r=road(5,{drop:-1.2,rail:true}); for(let i=0;i<3;i++)coin(r.x,r.y+2.1,cur.z-1-i*1.3);
-cur.z-=4.5; cur.y-=1.4; r=road(17,{skin:'sea',rail:true}); coinLine(r,2);
-// 5. spinning bar
-r=road(5,{w:5,skin:'sea'}); check_(r); r=road(14,{w:13,skin:'sea'});
-const hub=V(r.x,r.y+.55,r.z-7);
-solid(hub,V(5.6,.35,.35),M.haz,{w:.95,move:t=>({x:hub.x,y:hub.y,z:hub.z,a:t*.95})}); solid(hub,V(.6,.9,.6),M.post);
-for(const s of [-1,1])for(const d of [4,10])coin(r.x+s*3.6,r.y,r.z-d); route.splice(-2,2,[3,r.z-3],[3.4,r.z-7],[2.5,r.z-11],[0,r.z-13.5]);
-// 6. ferry platform
-r=road(4,{w:5,skin:'sun'}); check_(r); cur.z-=.35;
-{const c=V(cur.x,cur.y-.35,cur.z-4.5);solid(c,V(2.3,.35,4.5),M.pink,{ferry:true,move:t=>({x:c.x+2*Math.sin(t*.8),y:c.y,z:c.z})});coin(c.x,cur.y,c.z);route.push([c.x,c.z],[c.x,c.z-4.4])}
-cur.z-=9.35;
-// 7. swinging hammers
-r=road(6,{skin:'sun'}); check_(r); r=road(25,{w:5,skin:'sun'});
-const hammers=[];
-for(let i=0;i<3;i++){
-  const z=r.z-5-i*7.5, py=r.y+6.4, len=5.5, x0=r.x, ang=t=>1.0*Math.sin(t*(1.5+i*.12)+i*1.7);
-  const g=new THREE.Group(); g.position.set(x0,py,z); const arm=boxMesh(.18,len,.18,M.post); arm.position.y=-len/2; g.add(arm); scene.add(g);
-  const frame=[-1,1].map(s=>{const p=boxMesh(.3,7.4,.3,M.post);p.position.set(x0+s*3.1,r.y+2.9,z);return p}), top=boxMesh(6.5,.3,.3,M.post);top.position.set(x0,py+.1,z);
-  const head=solid(V(x0,py-len,z),V(.85,.65,.65),M.haz,{dodge:true,roll:ang,move:t=>{const a=ang(t);return{x:x0+Math.sin(a)*len,y:py-Math.cos(a)*len,z}}});
-  hammers.push({g,ang,z,parts:[g,top,...frame,head.mesh]});
-  coin(x0,r.y,z-3.6);
-}
-// 8. zigzag
-r=road(5,{w:5,skin:'pink'}); check_(r);
-for(const dx of [2.2,2.2,-2.2,-2.2]){r=road(6,{w:4,skin:'pink',dx});coin(r.x,r.y,r.z-3)}
-// 9. finish
-r=road(11,{w:6,skin:'sea',drop:3,rail:true}); r=road(17,{w:8,skin:'sea',rail:true});
-const END=r.z-8, total=-END-3;
-solid(V(r.x,r.y+.6,r.z-17.2),V(4.3,.9,.2),M.goal);
-for(const s of [-1,1]){const p=boxMesh(.5,5,.5,M.rail);p.position.set(r.x+s*3.7,r.y+2.5,END)}
-{const b=boxMesh(8,1.5,.4,M.goal);b.position.set(r.x,r.y+5,END);const l=boxMesh(8,.02,1.2,M.goal);l.position.set(r.x,r.y+.015,END)}
+// Each piece opens with a checkpoint. Bigger numbers for speed (sp) and count (n), and smaller widths (w), are harder.
+const PIECES={
+  start(){ road(12,{rail:true}); checks.push({p:V(0,0,-3),flags:[],hit:true}); const r=road(10,{rail:true,drop:2.5}); coin(0,r.y-1.25,r.z-5) },
+  // fixed blocks to weave between
+  slalom({n=3,w=3.5,gap=7.5,first=false}={}){
+    if(!first)flag(road(5,{skin:'sun'}));
+    const r=road(12+(n-1)*gap), way=[];
+    for(let i=0;i<n;i++){const s=i%2?1:-1,z=r.z-6-i*gap;solid(V(r.x+s*(3.5-w/2),r.y+.65,z),V(w/2,.65,.6),M.haz);const x=r.x-s*(3.5-(7-w)/2+.15);coin(x,r.y,z);way.push([x,z])}
+    route.splice(-2,2,...way,[r.x,cur.z+1]); },
+  narrow({len=15,w=2.6}={}){ flag(road(5,{skin:'sea'})); coinLine(road(len,{w,skin:'sea'}),4) },
+  sliders({n=3,sp=1.25,amp=2.2}={}){
+    flag(road(6,{skin:'pink'})); const r=road(n*9+1,{skin:'pink'});
+    for(let i=0;i<n;i++){const c=V(r.x,r.y+.75,r.z-5-i*9);solid(c,V(1.3,.75,.7),M.haz,{dodge:true,move:t=>({x:c.x+amp*Math.sin(t*(sp+i*.15)+i*2),y:c.y,z:c.z})});coin(r.x,r.y,r.z-9.5-i*9)} },
+  // a wall across the track with one moving gap
+  doors({n=2,sp=.8,gap=2.6}={}){
+    flag(road(6,{skin:'sea'})); const r=road(n*9+2,{skin:'sea'});
+    for(let i=0;i<n;i++){const z=r.z-6-i*9,mid=t=>r.x+1.9*Math.sin(t*(sp+i*.12)+i*2.4);
+      for(const s of [-1,1])solid(V(r.x,r.y+.7,z),V(2.7,.7,.4),M.haz,{door:s>0&&mid,move:t=>({x:mid(t)+s*(gap/2+2.7),y:r.y+.7,z})});
+      coin(r.x,r.y,z-4.5)} },
+  jump({gap=4.5}={}){
+    road(9,{drop:2,rail:true}); let r=road(12,{rail:true}); flag(r); pads.push({x:r.x,y:r.y,z:r.z-10,w:3.5,l:2});
+    r=road(5,{drop:-1.2,rail:true}); for(let i=0;i<3;i++)coin(r.x,r.y+2.1,cur.z-1-i*1.3);
+    cur.z-=gap; cur.y-=1.4; coinLine(road(17,{skin:'sea',rail:true}),2) },
+  spinner({sp=.95,arms=1}={}){
+    flag(road(5,{w:5,skin:'sea'})); const r=road(14,{w:13,skin:'sea'}), hub=V(r.x,r.y+.55,r.z-7);
+    for(let i=0;i<arms;i++)solid(hub,V(5.6,.35,.35),M.haz,{w:sp,move:t=>({x:hub.x,y:hub.y,z:hub.z,a:t*sp+i*Math.PI/2})});
+    solid(hub,V(.6,.9,.6),M.post);
+    for(const s of [-1,1])for(const d of [4,10])coin(r.x+s*3.6,r.y,r.z-d);
+    route.splice(-2,2,[r.x+3,r.z-3],[r.x+3.4,r.z-7],[r.x+2.5,r.z-11],[r.x,r.z-13.5]); },
+  // floating platforms that slide from side to side
+  ferry({n=1,sp=.8,amp=2}={}){
+    for(let i=0;i<n;i++){ flag(road(4,{w:5})); cur.z-=.35;
+      const c=V(cur.x,cur.y-.35,cur.z-4.5); solid(c,V(2.3,.35,4.5),M.pink,{ferry:true,home:c.x,move:t=>({x:c.x+amp*Math.sin(t*sp+i*2),y:c.y,z:c.z})});
+      coin(c.x,cur.y,c.z); route.push([c.x,c.z],[c.x,c.z-4.4]); cur.z-=9.35 } },
+  hammers({n=3,sp=1.5,w=5}={}){
+    flag(road(6)); const r=road(n*7.5+2.5,{w});
+    for(let i=0;i<n;i++){
+      const z=r.z-5-i*7.5, py=r.y+6.4, len=5.5, x0=r.x, ang=t=>Math.sin(t*(sp+i*.12)+i*1.7);
+      const g=new THREE.Group(); g.position.set(x0,py,z); g.add(post(.18,len,.18,0,-len/2,0)); world.add(g);
+      const parts=[g,...[-1,1].map(s=>post(.3,7.4,.3,x0+s*3.1,r.y+2.9,z)),post(6.5,.3,.3,x0,py+.1,z)];
+      parts.push(solid(V(x0,py-len,z),V(.85,.65,.65),M.haz,{dodge:true,roll:ang,move:t=>{const a=ang(t);return{x:x0+Math.sin(a)*len,y:py-Math.cos(a)*len,z}}}).mesh);
+      hammers.push({g,ang}); passed.push({z,parts}); coin(x0,r.y,z-3.6);
+    } },
+  // heavy blocks that slam down on the track; roll under while they are up
+  stompers({n=2,sp=1.4}={}){
+    flag(road(6,{w:6,skin:'pink'})); const r=road(n*8+2,{w:5,skin:'pink'});
+    for(let i=0;i<n;i++){const z=r.z-6-i*8,lift=t=>2.7*clamp(.55+1.3*Math.sin(t*sp+i*2.2),0,1);
+      const m=solid(V(r.x,r.y+.95,z),V(2.4,.9,.9),M.haz,{stomp:lift,move:t=>({x:r.x,y:r.y+.95+lift(t),z})}).mesh;
+      passed.push({z,parts:[m,...[-1,1].map(s=>post(.35,5.4,.35,r.x+s*2.75,r.y+2.2,z)),post(5.9,.35,.35,r.x,r.y+4.9,z)]}); coin(r.x,r.y,z-4)} },
+  zigzag({turns=[1,1,-1,-1],dx=2.2,w=4}={}){ flag(road(5,{w:5,skin:'pink'})); for(const t of turns){const r=road(6,{w,skin:'pink',dx:t*dx});coin(r.x,r.y,r.z-3)} },
+  finish(){
+    road(11,{w:6,skin:'sea',drop:3,rail:true}); const r=road(17,{w:8,skin:'sea',rail:true});
+    END=r.z-8; total=-END-3; solid(V(r.x,r.y+.6,r.z-17.2),V(4.3,.9,.2),M.goal);
+    for(const s of [-1,1])post(.5,5,.5,r.x+s*3.7,r.y+2.5,END,M.rail);
+    post(8,1.5,.4,r.x,r.y+5,END,M.goal); post(8,.02,1.2,r.x,r.y+.015,END,M.goal) }
+};
 
-// boost pads: chevrons on the track
-const chev=paint(128,128,k=>{k.fillStyle='#16314f';k.fillRect(0,0,128,128);k.fillStyle='#7cf5ff';for(const y of [0,64]){k.beginPath();k.moveTo(8,y+56);k.lineTo(64,y+8);k.lineTo(120,y+56);k.lineTo(120,y+36);k.lineTo(64,y-12);k.lineTo(8,y+36);k.fill()}});
-for(const p of pads){const o=new THREE.Mesh(new THREE.PlaneGeometry(p.w,p.l),new THREE.MeshBasicMaterial({map:chev}));o.rotation.x=-Math.PI/2;o.position.set(p.x,p.y+.02,p.z);scene.add(o)}
+// ================= levels =================
+// Every level runs start, its pieces in order, then finish. Add an entry to add a level.
+const LEVELS=[
+ {name:'First roll',sky:0,run:[['slalom',{first:true,n:2,w:2.6,gap:9}],['narrow',{len:12,w:4.2}],['zigzag',{turns:[1,-1],dx:1.4,w:5}]]},
+ {name:'Side to side',sky:0,run:[['slalom',{first:true,n:3,w:3,gap:8.5}],['sliders',{n:2,sp:.85,amp:1.9}],['narrow',{len:14,w:3.4}],['zigzag',{turns:[1,1,-1],dx:1.7,w:4.6}]]},
+ {name:'Leap of faith',sky:1,run:[['sliders',{n:2,sp:1.05}],['jump',{gap:3.6}],['spinner',{sp:.65}],['narrow',{len:14,w:3}],['slalom',{n:3,w:3.3,gap:8}]]},
+ {name:'Swing time',sky:1,run:[['narrow',{w:2.8}],['hammers',{n:2,sp:1.2,w:6}],['ferry',{sp:.65,amp:1.6}],['jump',{gap:4}],['doors',{n:1,sp:.6,gap:3}],['zigzag',{turns:[1,-1,-1,1],dx:2,w:4.2}]]},
+ {name:'The gauntlet',sky:0,run:[['slalom',{first:true}],['narrow'],['sliders'],['jump'],['spinner'],['ferry'],['hammers'],['zigzag']]},
+ {name:'Heavy weather',sky:2,run:[['stompers',{n:2,sp:1.2}],['slalom',{n:4,w:3.6,gap:7}],['doors',{n:2,sp:.75,gap:2.7}],['ferry',{sp:.85,amp:2.1}],['narrow',{len:18,w:2.4}],['hammers',{n:3,sp:1.6}],['jump',{gap:5}]]},
+ {name:'Dusk patrol',sky:2,run:[['sliders',{n:4,sp:1.4}],['spinner',{sp:.8,arms:2}],['stompers',{n:3,sp:1.35}],['zigzag',{turns:[1,-1,1,-1],dx:2.1,w:3.6}],['ferry',{n:2,sp:.85,amp:2.1}],['jump',{gap:5}],['doors',{n:2,sp:.9,gap:2.5}]]},
+ {name:'Night shift',sky:3,run:[['narrow',{len:20,w:2.2}],['hammers',{n:4,sp:1.7}],['doors',{n:3,sp:.95,gap:2.4}],['jump',{gap:5.4}],['spinner',{sp:.95,arms:2}],['stompers',{n:3,sp:1.5}],['zigzag',{turns:[1,1,-1,-1,-1,1],dx:2,w:3.3}],['slalom',{n:5,w:3.9,gap:6.5}]]},
+ {name:'Thin ice',sky:4,run:[['sliders',{n:4,sp:1.6,amp:2.3}],['narrow',{len:22,w:1.9}],['ferry',{n:3,sp:.95,amp:2.2}],['stompers',{n:4,sp:1.6}],['hammers',{n:4,sp:1.8,w:4.6}],['jump',{gap:5.7}],['zigzag',{turns:[1,-1,1,1,-1,-1],dx:1.9,w:3}],['spinner',{sp:1.1,arms:2}]]},
+ {name:'Marble master',sky:3,run:[['slalom',{first:true,n:5,w:4.1,gap:6}],['doors',{n:3,sp:1.1,gap:2.2}],['hammers',{n:5,sp:1.9,w:4.4}],['narrow',{len:24,w:1.7}],['stompers',{n:4,sp:1.75}],['jump',{gap:6}],['ferry',{n:3,sp:1.05,amp:2.3}],['sliders',{n:5,sp:1.7,amp:2.4}],['spinner',{sp:1.2,arms:2}],['zigzag',{turns:[1,-1,1,-1,-1,1,1],dx:1.8,w:2.7}]]},
+];
+// sky top, upper, horizon, bottom; cloud colour; warm bounce light; light strength
+const SKIES=[
+ {c:['#0f78c8','#6fcfee','#c9ecee','#ffdca8'],cloud:'#ffffff',warm:'#ffd9b8',k:1},
+ {c:['#2f7fc4','#f7b98a','#ffdcae','#f58f6c'],cloud:'#fff0e0',warm:'#ffc79a',k:1},
+ {c:['#4a2f7d','#c4568f','#f79a7e','#ffcf8f'],cloud:'#f3b6c4',warm:'#ffb09a',k:.95},
+ {c:['#0a1440','#22367c','#4a63ad','#7a6fb5'],cloud:'#8391cc',warm:'#b9b4ff',k:.9},
+ {c:['#1d8f9e','#8fe0dc','#e4fbf7','#a9d4ee'],cloud:'#ffffff',warm:'#d9f0ff',k:1},
+];
+let chev=paint(128,128,k=>{k.fillStyle='#16314f';k.fillRect(0,0,128,128);k.fillStyle='#7cf5ff';for(const y of [0,64]){k.beginPath();k.moveTo(8,y+56);k.lineTo(64,y+8);k.lineTo(120,y+56);k.lineTo(120,y+36);k.lineTo(64,y-12);k.lineTo(8,y+36);k.fill()}});
 const coinGeo=new THREE.CylinderGeometry(.42,.42,.12,20); coinGeo.rotateX(Math.PI/2);
-for(const c of coins){c.o=new THREE.Mesh(coinGeo,M.gold);c.o.castShadow=true;c.o.position.copy(c.p);scene.add(c.o)}
-
-// scenery: clouds, floating islands, balloons
-{ let seed=7; const R=(a,b)=>{seed=(seed*16807)%2147483647;return a+(b-a)*seed/2147483647}, yAt=z=>cur.y*clamp(z/cur.z,0,1);
-  const puffs=[], m=new THREE.Matrix4(), q=new THREE.Quaternion();
-  for(let i=0;i<46;i++){const z=R(25,cur.z-70),s=R(1,2.4),x=i%3?R(12,55)*(i%2?1:-1):R(-14,14),y=yAt(z)-R(i%3?6:15,24);
+const G_={grass:mat('#58b947'),rock:mat('#a8694a'),leaf:mat('#2f8f4a'),wood:mat('#7a4a2b')};
+const BALLOONS=[['#e0263c','#fff'],['#ffc02e','#0d9aa0'],['#fff','#cf2f55']].map(([a,b])=>[mat('#fff',{map:paint(256,8,k=>{for(let j=0;j<8;j++){k.fillStyle=j%2?a:b;k.fillRect(j*32,0,32,8)}})}),mat(a)]);
+let level=0;
+function build(n){
+  level=n; world.traverse(o=>{if(o.geometry&&o.geometry!==coinGeo)o.geometry.dispose()}); scene.remove(world); world=new THREE.Group(); scene.add(world);
+  solids=[];movers=[];checks=[];coins=[];pads=[];route=[];hammers=[];passed=[]; cur.set(0,0,0);
+  for(const [name,o] of [['start'],...LEVELS[n].run,['finish']])PIECES[name](o);
+  for(const p of pads){const o=new THREE.Mesh(new THREE.PlaneGeometry(p.w,p.l),new THREE.MeshBasicMaterial({map:chev}));o.rotation.x=-Math.PI/2;o.position.set(p.x,p.y+.02,p.z);world.add(o)}
+  for(const c of coins){c.o=new THREE.Mesh(coinGeo,M.gold);c.o.castShadow=true;c.o.position.copy(c.p);world.add(c.o)}
+  // sky and light
+  const S=SKIES[LEVELS[n].sky]; scene.background?.dispose?.();
+  scene.background=paint(4,512,k=>{const g=k.createLinearGradient(0,0,0,512);[0,.32,.5,1].forEach((p,i)=>g.addColorStop(p,S.c[i]));k.fillStyle=g;k.fillRect(0,0,4,512)});
+  scene.fog.color.copy(lin(S.c[2])); hemi.groundColor.copy(lin(S.warm)); hemi.intensity=.68*S.k; sun.intensity=.5*S.k;
+  // scenery: clouds, floating islands, balloons
+  let seed=7+n*31; const R=(a,b)=>{seed=(seed*16807)%2147483647;return a+(b-a)*seed/2147483647}, yAt=z=>cur.y*clamp(z/cur.z,0,1), xAt=z=>{let b=0;for(const q of route)if(q[1]>=z)b=q[0];return b};
+  const puffs=[], m=new THREE.Matrix4(), q=new THREE.Quaternion(), far=-cur.z;
+  for(let i=0;i<far/5.7;i++){const z=R(25,cur.z-70),s=R(1,2.4),x=xAt(z)+(i%3?R(12,55)*(i%2?1:-1):R(-14,14)),y=yAt(z)-R(i%3?6:15,24);
     for(let j=0;j<5;j++)puffs.push(m.clone().compose(V(x+(j-2)*s*1.25,y+R(0,.6)*s,z+R(-1,1)*s),q,V(1,.72,1).multiplyScalar(s*(1.55-.38*Math.abs(j-2)))))}
-  const cl=new THREE.InstancedMesh(puffGeo,mat('#ffffff',{emissive:'#8fa9b8',emissiveIntensity:.35}),puffs.length); puffs.forEach((p,i)=>cl.setMatrixAt(i,p)); cl.frustumCulled=false; scene.add(cl);
-  const add=(g,m,x,y,z)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);scene.add(o);return o};
-  const grass=mat('#58b947'), rock=mat('#a8694a'), leaf=mat('#2f8f4a'), wood=mat('#7a4a2b');
-  for(let i=0;i<9;i++){const z=-15-i*28,x=(i%2?1:-1)*R(17,30),y=yAt(z)-R(3,9),s=R(3.5,6.5);
-    add(new THREE.CylinderGeometry(s,s*.93,.9,9),grass,x,y,z); add(new THREE.ConeGeometry(s*.93,s*1.7,9),rock,x,y-.45-s*.85,z).rotation.x=Math.PI;
-    for(let j=0;j<4;j++){const a=j*1.7+i,tx=x+Math.cos(a)*s*.55,tz=z+Math.sin(a)*s*.55,h=R(1,1.7);add(new THREE.CylinderGeometry(.16,.2,h,6),wood,tx,y+.45+h/2,tz);add(new THREE.ConeGeometry(h*.75,h*2,7),leaf,tx,y+.45+h*1.7,tz)}}
-  const cols=[['#e0263c','#fff'],['#ffc02e','#0d9aa0'],['#fff','#cf2f55']];
-  for(let i=0;i<6;i++){const z=-35-i*42,x=(i%2?-1:1)*R(14,26),y=yAt(z)+R(3,10),[a,b]=cols[i%3];
-    const t=paint(256,8,k=>{for(let j=0;j<8;j++){k.fillStyle=j%2?a:b;k.fillRect(j*32,0,32,8)}});
-    add(new THREE.SphereGeometry(3,20,14),mat('#fff',{map:t}),x,y,z).scale.y=1.15; add(new THREE.CylinderGeometry(1.5,.55,1.6,12,1,true),mat(a),x,y-3.6,z); add(new THREE.BoxGeometry(1,.8,1),wood,x,y-5.3,z)}
+  const cl=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,2),mat(S.cloud,{emissive:S.cloud,emissiveIntensity:.22}),puffs.length); puffs.forEach((p,i)=>cl.setMatrixAt(i,p)); cl.frustumCulled=false; world.add(cl);
+  const add=(g,m,x,y,z)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);world.add(o);return o};
+  for(let i=0;i*28<far;i++){const z=-15-i*28,x=xAt(z)+(i%2?1:-1)*R(17,30),y=yAt(z)-R(3,9),s=R(3.5,6.5);
+    add(new THREE.CylinderGeometry(s,s*.93,.9,9),G_.grass,x,y,z); add(new THREE.ConeGeometry(s*.93,s*1.7,9),G_.rock,x,y-.45-s*.85,z).rotation.x=Math.PI;
+    for(let j=0;j<4;j++){const a=j*1.7+i,tx=x+Math.cos(a)*s*.55,tz=z+Math.sin(a)*s*.55,h=R(1,1.7);add(new THREE.CylinderGeometry(.16,.2,h,6),G_.wood,tx,y+.45+h/2,tz);add(new THREE.ConeGeometry(h*.75,h*2,7),G_.leaf,tx,y+.45+h*1.7,tz)}}
+  for(let i=0;i*42<far;i++){const z=-35-i*42,x=xAt(z)+(i%2?-1:1)*R(14,26),y=yAt(z)+R(3,10),[t,b]=BALLOONS[i%3];
+    add(new THREE.SphereGeometry(3,20,14),t,x,y,z).scale.y=1.15; add(new THREE.CylinderGeometry(1.5,.55,1.6,12,1,true),b,x,y-3.6,z); add(new THREE.BoxGeometry(1,.8,1),G_.wood,x,y-5.3,z)}
 }
 
 // the marble: glass with coloured swirls, so its roll is easy to see
@@ -279,6 +322,7 @@ function step(dt){
     n.divideScalar(d).applyQuaternion(s.q); p.addScaledVector(n,RAD-d);
     vs.copy(s.v); if(s.w){vs.x+=s.w*(p.z-s.c.z);vs.z-=s.w*(p.x-s.c.x)}
     const into=(v.x-vs.x)*n.x+(v.y-vs.y)*n.y+(v.z-vs.z)*n.z;
+    if(s.stomp&&n.y<-.5&&grounded>0){falls++;spawn();toast('Squashed');break}
     if(into<0)v.addScaledVector(n,-into*(into<-2?1.3:1));
     if(n.y>.6){grounded=.08;surf.copy(vs);low=p.y}
   }
@@ -292,25 +336,33 @@ function step(dt){
 
 // ================= game flow =================
 let toastT=0; function toast(t){$('toast').textContent=t;$('toast').style.opacity=1;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').style.opacity=0,900)}
-const key=()=>'marble-run-1-speed'+speed, getBest=()=>+saved(key())||0;
-const showBest=()=>{const b=getBest();$('best').textContent=b?`Best at speed ${speed}: ${b.toFixed(1)} s`:`No best at speed ${speed} yet`};
+// Level 5 is the original single course, so times saved before there were levels still count for it.
+const key=(l=level)=>`marble-run-L${l+1}-speed${speed}`, getBest=()=>+saved(key())||(level===4&&+saved('marble-run-1-speed'+speed))||0;
+const title=()=>`Level ${level+1}: ${LEVELS[level].name}`;
+const showBest=()=>{const b=getBest();$('best').textContent=b?`Best at speed ${speed}: ${b.toFixed(1)} s`:`No time yet at speed ${speed}`};
 for(let i=1;i<=5;i++){const b=document.createElement('button');b.textContent=i;b.setAttribute('aria-label','Speed '+i);b.onclick=()=>{
   if(i===speed)return; speed=i;store('tilt-maze-speed',i);marks();
   // a run is timed at one speed, so changing it starts the run again
-  if(mode==='pause'){reset();mode='ready';snapCam();card('Marble sky run','New speed set. The course starts from the beginning.','Start')}
+  if(mode==='pause'){reset();mode='ready';snapCam();card(title(),'New speed set. The level starts from the beginning.','Start')}
 };$('speeds').append(b)}
-function marks(){$('speeds').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i+1===speed));showBest()}
+for(let i=0;i<LEVELS.length;i++){const b=document.createElement('button');b.textContent=i+1;b.setAttribute('aria-label',`Level ${i+1}, ${LEVELS[i].name}`);b.onclick=()=>pickLevel(i);$('levels').append(b)}
+function pickLevel(n){learn=false;mode='ready';build(n);store('marble-run-level',n+1);reset();snapCam();marks();card(title(),LEVELS[n].tip||HINTS[n],'Start')}
+const HINTS=['A gentle course to get the feel of tilting.','Blocks start to slide. Wait for a clear side.','Hit the boost pad straight on to clear the jump.','Watch the hammers, and ride the moving platform across.','A bit of everything.','Stompers: roll under while they are up.','Two arms on the spinner now. Keep moving with it.','Longer, faster and narrower.','The bridge is less than two marbles wide.','Everything, at full tilt.'];
+function marks(){$('levels').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i===level));$('lv').textContent='Level '+(level+1);
+  $('speeds').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i+1===speed));showBest()}
 function win(){
   mode='won'; const t=+time.toFixed(1), old=getBest(), rec=!old||t<old; if(rec)store(key(),t); showBest();
   bitP.forEach(b=>{b.p.set(p.x+(Math.random()-.5)*7,p.y+4,END+(Math.random()-.5)*2);b.v.set((Math.random()-.5)*7,Math.random()*7,(Math.random()-.5)*7)}); bits.visible=true;
   try{navigator.vibrate?.([30,40,60])}catch{}
-  setTimeout(()=>{if(mode==='won')card('Course complete',`${t.toFixed(1)} seconds, ${got} of ${coins.length} coins, ${falls===1?'1 fall':falls+' falls'}.${old&&rec?' A new best time.':''}`,'Play again')},1300);
+  setTimeout(()=>{if(mode==='won')card(`Level ${level+1} complete`,`${t.toFixed(1)} seconds, ${got} of ${coins.length} coins, ${falls===1?'1 fall':falls+' falls'}.${old&&rec?' A new best time.':''}`,level+1<LEVELS.length?'Next level':'Play again')},1300);
 }
 let told=false, retried=false;
 function resume(){ if(mode!=='pause'){reset();snapCam()} base=null;tilt.x=tilt.y=0;mode='play';$('card').hidden=true;$('go').blur();try{navigator.wakeLock?.request('screen').catch(()=>{})}catch{} }
 function pause(){ if(mode!=='play')return; mode='pause'; card('Paused','Carry on, or change the settings below.','Continue') }
 $('go').onclick=async()=>{
-  learn=false; if(told||listening){resume();return}
+  learn=false;
+  if(mode==='won'&&level+1<LEVELS.length){pickLevel(level+1);return}
+  if(told||listening){resume();return}
   $('go').disabled=true; const s=await startTilt(); $('go').disabled=false;
   if(s==='on')resume();
   else if(s==='retry'&&!retried){retried=true;card('One more tap','Your browser needs a fresh tap before it shares the tilt sensor.','Turn on tilt')}
@@ -340,7 +392,8 @@ function size(){
 }
 function render(dt){
   for(const s of movers)if(s.mesh){s.mesh.position.copy(s.c);s.mesh.quaternion.copy(s.q);if(s.roll)s.mesh.rotation.z=s.roll(clock)}
-  for(const h of hammers){h.g.rotation.z=h.ang(clock);const show=h.z<p.z+1.6;for(const o of h.parts)o.visible=show}   // hidden once passed, so they never block the camera
+  for(const h of hammers)h.g.rotation.z=h.ang(clock);
+  for(const h of passed){const show=h.z<p.z+1.6;for(const o of h.parts)o.visible=show}   // hidden once passed, so they never block the camera
   marble.position.copy(p);
   // roll without slipping: spin about the axis across the direction of travel
   const dx=v.x-surf.x,dz=v.z-surf.z,sp=Math.hypot(dx,dz);
@@ -361,9 +414,10 @@ function frame(now){
   if(mode==='play'||mode==='won')aim(1-Math.exp(-dt*7));
   render(dt); requestAnimationFrame(frame);
 }
-addEventListener('resize',size); size(); marks(); reset(); snapCam();
+addEventListener('resize',size); size(); build(clamp(Math.round(+saved('marble-run-level'))||1,1,LEVELS.length)-1); marks(); reset(); snapCam();
+$('ct').textContent=level?title():'Marble sky run';
 $('go').disabled=false; $('go').textContent='Start'; requestAnimationFrame(frame);
-window.marbleRun={p,v,tilt,step,solids,route,checks,coins,mode:()=>mode,info:()=>({time,falls,got,at}),surfY:()=>low,setSpeed:i=>{speed=i}};
+window.marbleRun={p,v,tilt,step,get solids(){return solids},get route(){return route},get checks(){return checks},get coins(){return coins},clock:()=>clock,pickLevel,mode:()=>mode,info:()=>({time,falls,got,at}),surfY:()=>low,setSpeed:i=>{speed=i}};
 }
 }
 </script></body></html>
