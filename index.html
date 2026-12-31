@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <title>Marble sky run</title>
 <meta name="claude:search" content="A 3D rolling-ball obstacle course played by tilting a phone. A chase camera sits above and behind a glass marble as it rolls along a floating track in the sky, past sliding blocks, jumps, spinning bars, stompers and swinging hammers to a finish arch. Ten levels get steadily harder, with coins, best times, five speeds and a choice of marble styles. Dragging or arrow keys work without a tilt sensor. Similar to Going Balls; also called a marble run or ball balance game.">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
@@ -11,7 +11,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
 <style>
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
+html,body{height:100%;touch-action:none}
+#card,#shop{touch-action:pan-y}
 body{margin:0;color-scheme:light;background:linear-gradient(#1583d1,#8fdcf0 60%,#ffe2b5);color:#16314f;font:500 16px/1.4 Fredoka,"Trebuchet MS",sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #hud{position:fixed;inset:0 0 auto;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left));display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;pointer-events:none}
@@ -67,6 +68,10 @@ h1,#shop h2{margin:0 0 6px;font-size:32px;line-height:1.05;font-weight:600}
 const $=i=>document.getElementById(i), clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const store=(k,v)=>{try{localStorage.setItem(k,v)}catch{}}, saved=k=>{try{return localStorage.getItem(k)}catch{return null}};
 function card(title,text,btn){$('ct').textContent=title;$('cp').textContent=text;$('go').textContent=btn;$('again').hidden=mode!=='pause'&&mode!=='won';$('card').hidden=false}
+// No zooming. iPhones ignore the viewport setting, so the gestures themselves are blocked too.
+for(const n of ['gesturestart','gesturechange','gestureend'])document.addEventListener(n,e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
+addEventListener('wheel',e=>{if(e.ctrlKey)e.preventDefault()},{passive:false});   // trackpad pinch
 let mode='ready', speed=clamp(Math.round(+saved('tilt-maze-speed'))||3,1,5);
 
 // ================= tilt sensor =================
