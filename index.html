@@ -41,11 +41,11 @@ h1{margin:0 0 6px;font-size:32px;line-height:1.05;font-weight:600}
 <div id="hud"><div><div id="time">0.0</div><div id="coins">0</div></div><div><div id="lv">Level 1</div><div id="prog"><i id="bar"></i></div></div><button id="menu">Menu</button></div>
 <div id="toast" role="status"></div>
 <button id="flat"><span id="level" aria-hidden="true"><i id="bub"></i></span>Recenter</button>
-<div id="card"><h1 id="ct">Marble sky run</h1><p id="cp">Tip the top of your phone away to roll forward, and side to side to steer. Reach the finish arch without falling off.</p>
+<div id="card"><h1 id="ct">Marble sky run</h1><p id="cp">Hold your phone however is comfortable and tap Start. Tip the top away to roll forward, and side to side to steer.</p>
 <div id="levels" role="group" aria-label="Level"></div>
 <div id="speeds" role="group" aria-label="Marble speed, 1 slowest to 5 fastest"><span>Speed</span></div>
 <p id="best">No best yet</p><button id="go" disabled>Loading</button>
-<div id="more"><button id="again" hidden>Restart</button><button id="fix" hidden>Fix tilt</button></div></div>
+<div id="more"><button id="again" hidden>Restart</button></div></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script>
 {
@@ -56,36 +56,50 @@ let mode='ready', speed=clamp(Math.round(+saved('tilt-maze-speed'))||3,1,5);
 
 // ================= tilt sensor =================
 const tilt={x:0,y:0};
-let input='none', listening=false, base=null, lastPose='', gotTilt=null, learn=false;
+let input='none', listening=false, gotTilt=null, lastPose='';
+let base=null;          // how the player holds the phone: {pitch, roll}
+let cal=null;           // a calibration in progress: {s: recent readings, from, done}
 const angle=()=>screen.orientation?.angle ?? window.orientation ?? 0;
-// Some devices report motion on axes a quarter turn or more away from the screen.
-// The extra turn is learned with "Fix tilt" and remembered for each screen and rotation.
-const turns={};
 const pose=()=>[Math.min(screen.width,screen.height),Math.max(screen.width,screen.height),angle()].join('x');
+// Some devices report motion on axes a quarter turn or more away from the screen.
+// Calibration works out the extra turn and remembers it for each screen and rotation.
+const turns={};
 function extraTurn(p){
   if(p in turns)return turns[p];
   const v=saved('tilt-maze-turn-'+p), [a,b]=p.split('x').map(Number);
   const openDuo=a>600&&a<700&&b>850&&b<930;   // iPhone Duo, unfolded
   return turns[p]=v!==null?+v:openDuo?90:0;
 }
+const spin=(g,deg)=>{const t=deg*Math.PI/180,c=Math.cos(t),s=Math.sin(t);return{x:g.x*c+g.y*s,y:-g.x*s+g.y*c,z:g.z}};
+// angles rather than raw gravity, so tilting feels the same held flat, upright or lying down
+const hold_=g=>({pitch:Math.atan2(g.y,g.z),roll:Math.asin(clamp(g.x,-1,1))});
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const soft=v=>Math.abs(v)<.012?0:clamp(v,-.45,.45);
 function onTilt(e){
   if(e.beta==null||e.gamma==null)return;
-  const b=e.beta*Math.PI/180, g=e.gamma*Math.PI/180, p=pose(), t=(angle()+(learn?0:extraTurn(p)))*Math.PI/180;
-  // direction of gravity across the face of the device, then turned to match the screen
-  const dx=Math.cos(b)*Math.sin(g), dy=Math.sin(b);
-  const x=dx*Math.cos(t)+dy*Math.sin(t), y=-dx*Math.sin(t)+dy*Math.cos(t);
-  if(!base||p!==lastPose){base={x,y};lastPose=p}
-  if(learn){
-    // the right edge is going down, so gravity should point to screen right
-    const u=x-base.x, v=y-base.y;
-    if(Math.hypot(u,v)<.22||Math.max(Math.abs(u),Math.abs(v))<1.5*Math.min(Math.abs(u),Math.abs(v)))return;
-    turns[p]=(Math.round(Math.atan2(v,u)/(Math.PI/2))*90+360)%360;
-    store('tilt-maze-turn-'+p,turns[p]); learn=false; base=null;
-    card('Tilt fixed','Hold the phone at a comfortable angle, then carry on.','Continue'); return;
+  const b=e.beta*Math.PI/180, c=e.gamma*Math.PI/180, p=pose();
+  // which way gravity points: x across the screen, y down the screen, z into it
+  const g=spin({x:Math.cos(b)*Math.sin(c),y:Math.sin(b),z:Math.cos(b)*Math.cos(c)},angle());
+  input='tilt'; if(gotTilt){gotTilt(true);gotTilt=null}
+  if(p!==lastPose){lastPose=p;base=null;if(cal)cal.s=[];else if(mode==='play')steady()}   // turned or unfolded mid-run
+  if(cal){measure(g,p);return}
+  if(!base)return;
+  const h=hold_(spin(g,extraTurn(p))); tilt.x=soft(h.roll-base.roll); tilt.y=soft(wrap(h.pitch-base.pitch));
+}
+// One steady moment sets both the centre and the direction. In any comfortable grip the top of the screen
+// is higher than the bottom, so gravity's pull across the glass shows which way is down the screen.
+function measure(g,p){
+  const now=performance.now(), s=cal.s; s.push({...g,t:now}); while(now-s[0].t>380)s.shift();
+  const range=k=>Math.max(...s.map(o=>o[k]))-Math.min(...s.map(o=>o[k]));
+  const still=now-s[0].t>300&&range('x')<.045&&range('y')<.045&&range('z')<.045;
+  if(!still&&now-cal.from<1800)return;
+  const m={}; for(const k of ['x','y','z'])m[k]=s.reduce((a,o)=>a+o[k],0)/s.length;
+  const ax=Math.abs(m.x), ay=Math.abs(m.y);
+  if(Math.hypot(m.x,m.y)>.26&&Math.max(ax,ay)>1.6*Math.min(ax,ay)){   // held too flat or askew to tell: keep what we know
+    const t=(Math.round(Math.atan2(-m.x,m.y)/(Math.PI/2))*90+360)%360;
+    if(t!==extraTurn(p)){turns[p]=t;store('tilt-maze-turn-'+p,t)}
   }
-  input='tilt'; tilt.x=soft(x-base.x); tilt.y=soft(y-base.y);
-  if(gotTilt){gotTilt(true);gotTilt=null}
+  base=hold_(spin(m,extraTurn(p))); const done=cal.done; cal=null; done();
 }
 // On claude.ai the page must ask the viewer before the browser delivers motion events.
 let perms=null;
@@ -100,7 +114,7 @@ async function startTilt(){
   addEventListener('deviceorientation',onTilt);
   const ok=await new Promise(r=>{gotTilt=r;setTimeout(()=>r(false),1300)}); gotTilt=null;
   if(!ok){removeEventListener('deviceorientation',onTilt);return 'none'}
-  listening=true; $('fix').hidden=false; return 'on';
+  listening=true; return 'on';
 }
 // fallback: drag or arrow keys
 const keys={}, dirs={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}; let drag=null;
@@ -352,7 +366,7 @@ for(let i=1;i<=5;i++){const b=document.createElement('button');b.textContent=i;b
   if(mode==='pause'){reset();mode='ready';snapCam();card(title(),'New speed set. The level starts from the beginning.','Start')}
 };$('speeds').append(b)}
 for(let i=0;i<LEVELS.length;i++){const b=document.createElement('button');b.textContent=i+1;b.setAttribute('aria-label',`Level ${i+1}, ${LEVELS[i].name}`);b.onclick=()=>pickLevel(i);$('levels').append(b)}
-function pickLevel(n){learn=false;mode='ready';build(n);store('marble-run-level',n+1);reset();snapCam();marks();card(title(),LEVELS[n].tip||HINTS[n],'Start')}
+function pickLevel(n){cal=null;mode='ready';build(n);store('marble-run-level',n+1);reset();snapCam();marks();card(title(),LEVELS[n].tip||HINTS[n],'Start')}
 const HINTS=['A gentle course to get the feel of tilting.','Blocks start to slide. Wait for a clear side.','Hit the boost pad straight on to clear the jump.','Watch the hammers, and ride the moving platform across.','A bit of everything.','Stompers: roll under while they are up.','Two arms on the spinner now. Keep moving with it.','Longer, faster and narrower.','The bridge is less than two marbles wide.','Everything, at full tilt.'];
 function marks(){$('levels').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i===level));$('lv').textContent='Level '+(level+1);
   $('speeds').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i+1===speed));showBest()}
@@ -363,10 +377,11 @@ function win(){
   setTimeout(()=>{if(mode==='won')card(`Level ${level+1} complete`,`${t.toFixed(1)} seconds, ${got} of ${coins.length} coins, ${falls===1?'1 fall':falls+' falls'}.${old&&rec?' A new best time.':''}`,level+1<LEVELS.length?'Next level':'Play again')},1300);
 }
 let told=false, retried=false;
-function resume(){ if(mode!=='pause'){reset();snapCam()} base=null;tilt.x=tilt.y=0;mode='play';$('card').hidden=true;$('go').blur();try{navigator.wakeLock?.request('screen').catch(()=>{})}catch{} }
-function pause(){ if(mode!=='play')return; mode='pause'; card('Paused','Carry on, or change the settings below.','Continue') }
+function resume(){ if(mode!=='pause'){reset();snapCam()} tilt.x=tilt.y=0;$('card').hidden=true;if(listening)steady();else mode='play';$('go').blur();try{navigator.wakeLock?.request('screen').catch(()=>{})}catch{} }
+// hold the marble still until the phone is steady, then centre on that grip and go
+function steady(){ mode='steady'; tilt.x=tilt.y=0; clearTimeout(toastT); $('toast').textContent='Hold steady'; $('toast').style.opacity=1; cal={s:[],from:performance.now(),done(){mode='play';toast('Go')}} }
+function pause(){ if(mode!=='play'&&mode!=='steady')return; mode='pause'; cal=null; $('toast').style.opacity=0; card('Paused','Carry on, or change the settings below.','Continue') }
 $('go').onclick=async()=>{
-  learn=false;
   if(mode==='won'&&level+1<LEVELS.length){pickLevel(level+1);return}
   if(told||listening){resume();return}
   $('go').disabled=true; const s=await startTilt(); $('go').disabled=false;
@@ -377,9 +392,8 @@ $('go').onclick=async()=>{
       ?'Motion access was refused. Reload in Safari or Chrome and allow it, or drag on the screen or use the arrow keys.'
       :'On a phone, open this page in Safari or Chrome rather than inside an app. Here, drag up to roll forward or use the arrow keys.','Play without tilt'); }
 };
-$('menu').onclick=pause; $('again').onclick=()=>{mode='ready';learn=false;resume()};
-$('flat').onclick=()=>{base=null;$('flat').blur()};
-$('fix').onclick=()=>{base=null;learn=true;card('Tip the right edge down','Hold the phone level, then lower the right-hand side of the screen until this message changes.','Cancel')};
+$('menu').onclick=pause; $('again').onclick=()=>{mode='ready';resume()};
+$('flat').onclick=()=>{if(listening&&mode==='play')steady();$('flat').blur()};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 
 // ================= camera and drawing =================
@@ -427,6 +441,7 @@ function render(dt){
 let last=0, acc=0;
 function frame(now){
   const dt=Math.min(.05,Math.max(0,(now-last)/1000)); last=now;
+  if(mode==='steady'&&cal&&now-cal.from>3000){const d=cal.done;cal=null;d()}   // no readings arrived: carry on
   if(mode==='play'){ if(input!=='tilt'||!listening)handTilt(dt); for(acc+=dt;acc>=STEP&&mode==='play';acc-=STEP)step(STEP); }
   else if(mode==='won'){ // coast to a stop past the arch
     tilt.x=tilt.y=0; clock+=dt; v.x*=1-2*dt; v.z*=1-1.6*dt; v.y=0; p.x+=v.x*dt; p.z=Math.max(p.z+v.z*dt,cur.z+.9); }
