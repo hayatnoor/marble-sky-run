@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Marble sky run</title>
-<meta name="claude:search" content="A 3D rolling-ball obstacle course played by tilting a phone. A chase camera sits above and behind a glass marble as it rolls along a floating track in the sky, past sliding blocks, jumps, spinning bars, stompers and swinging hammers to a finish arch. Ten levels get steadily harder, with coins, best times, five speeds and a choice of marble styles. Dragging or arrow keys work without a tilt sensor. Similar to Going Balls; also called a marble run or ball balance game.">
+<meta name="claude:search" content="A 3D rolling-ball obstacle course played by tilting a phone. A chase camera sits above and behind a glass marble as it rolls along a floating track in the sky, past sliding blocks, jumps, spinning bars, stompers and swinging hammers to a finish arch. Twenty levels, ten straight and ten winding with banked turns, get steadily harder, with coins, best times, five speeds and a choice of marble styles. Dragging or arrow keys work without a tilt sensor. Similar to Going Balls; also called a marble run or ball balance game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -12,7 +12,7 @@
 <style>
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;touch-action:none}
-#card,#shop{touch-action:pan-y}
+#card,#shop,#lvls{touch-action:pan-y}
 body{margin:0;color-scheme:light;background:linear-gradient(#1583d1,#8fdcf0 60%,#ffe2b5);color:#16314f;font:500 16px/1.4 Fredoka,"Trebuchet MS",sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #hud{position:fixed;inset:0 0 auto;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left));display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;pointer-events:none}
@@ -29,12 +29,12 @@ button:focus-visible{outline:3px solid #ff4d5e;outline-offset:2px}
 #level{width:40px;height:40px;border-radius:50%;background:#c9e265;border:3px solid #16314f;position:relative}
 #level i{position:absolute;left:10px;top:10px;width:14px;height:14px;border-radius:50%;background:#f8ffdc;border:2px solid #16314f}
 #toast{position:fixed;left:0;right:0;top:22%;text-align:center;font-size:30px;font-weight:600;color:#fff;text-shadow:0 2px 0 #0b4a7c;pointer-events:none;opacity:0;transition:opacity .25s}
-#card,#shop{position:fixed;inset:0;margin:auto;width:min(88%,350px);height:max-content;max-height:calc(94% - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:auto;background:#fff;border-radius:22px;padding:22px;text-align:center;box-shadow:0 10px 0 #0b4a7c}
-h1,#shop h2{margin:0 0 6px;font-size:32px;line-height:1.05;font-weight:600}
+#card,#shop,#lvls{position:fixed;inset:0;margin:auto;width:min(88%,350px);height:max-content;max-height:calc(94% - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:auto;background:#fff;border-radius:22px;padding:22px;text-align:center;box-shadow:0 10px 0 #0b4a7c}
+h1,#shop h2,#lvls h2{margin:0 0 6px;font-size:32px;line-height:1.05;font-weight:600}
 #card p{margin:0 0 14px}
-#levels{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:12px}
-#levels button{padding:0;border-radius:14px}
-#levels button[aria-pressed=true]{background:#16314f;color:#fff}
+#lvls .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:12px}
+#lvls .grid button{padding:0;border-radius:14px}
+#lvls .grid button[aria-pressed=true]{background:#16314f;color:#fff}
 #speeds{display:flex;justify-content:center;align-items:center;gap:6px;margin-bottom:14px}
 #speeds button{width:44px;padding:0}
 #speeds button[aria-pressed=true]{background:#16314f;color:#fff}
@@ -42,12 +42,14 @@ h1,#shop h2{margin:0 0 6px;font-size:32px;line-height:1.05;font-weight:600}
 #go:disabled{opacity:.6}
 #look{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:4px 18px;margin-bottom:12px}
 #look canvas{width:36px;height:36px}
-#shop h2{margin-bottom:14px}
+#shop h2,#lvls h2{margin-bottom:14px}
+#lvls p{margin:0 0 6px}
+#pick{width:100%;margin-bottom:12px;overflow:hidden;text-overflow:ellipsis}
 #styles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:16px}
 #styles button{border-radius:16px;padding:8px 2px 6px;font-size:13px;line-height:1.2;display:grid;justify-items:center;gap:4px}
 #styles canvas{width:100%;max-width:56px}
 #styles button[aria-pressed=true]{background:#16314f;color:#fff}
-#done{width:100%;background:#d92b40;color:#fff;font-size:19px;min-height:54px}
+#done,#back{width:100%;background:#d92b40;color:#fff;font-size:19px;min-height:54px}
 #more{display:flex;gap:8px;margin-top:10px}#more button{flex:1}
 [hidden]{display:none!important}
 </style></head><body>
@@ -56,11 +58,12 @@ h1,#shop h2{margin:0 0 6px;font-size:32px;line-height:1.05;font-weight:600}
 <div id="toast" role="status"></div>
 <button id="flat"><span id="level" aria-hidden="true"><i id="bub"></i></span>Recenter</button>
 <div id="card"><h1 id="ct">Marble sky run</h1><p id="cp">Hold your phone however is comfortable and tap Start. Tip the top away to roll forward, and side to side to steer.</p>
-<div id="levels" role="group" aria-label="Level"></div>
+<button id="pick"><span id="pickName">Level 1</span></button>
 <div id="speeds" role="group" aria-label="Marble speed, 1 slowest to 5 fastest"><span>Speed</span></div>
 <button id="look" hidden><canvas id="lookPic" width="112" height="112" aria-hidden="true"></canvas><span>Marble: <span id="lookName"></span></span></button>
 <p id="best">No best yet</p><button id="go" disabled>Loading</button>
 <div id="more"><button id="again" hidden>Restart</button></div></div>
+<div id="lvls" role="dialog" aria-label="Choose a level" hidden><h2>Choose a level</h2><p>Straight courses</p><div class="grid" id="levels"></div><p>Winding courses</p><div class="grid" id="levels2"></div><button id="back">Back</button></div>
 <div id="shop" role="dialog" aria-label="Choose a marble" hidden><h2>Choose a marble</h2><div id="styles"></div><button id="done">Done</button></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script>
@@ -167,10 +170,10 @@ Object.assign(sun.shadow.camera,{left:-15,right:15,top:22,bottom:-15,near:1,far:
 
 const lin=c=>new THREE.Color(c).convertSRGBToLinear();
 const mat=(c,o={})=>new THREE.MeshLambertMaterial({...o,color:lin(c),emissive:lin(o.emissive||'#000')});
-const check=(a,b)=>paint(128,128,k=>{k.fillStyle=a;k.fillRect(0,0,128,128);k.fillStyle=b;k.fillRect(0,0,64,64);k.fillRect(64,64,64,64)});
+const tiles=(a,b)=>paint(128,128,k=>{k.fillStyle=a;k.fillRect(0,0,128,128);k.fillStyle=b;k.fillRect(0,0,64,64);k.fillRect(64,64,64,64)});
 const stripes=paint(128,128,k=>{k.fillStyle='#fff';k.fillRect(0,0,128,128);k.fillStyle='#e0263c';for(let i=-1;i<3;i++){k.beginPath();k.moveTo(i*64,0);k.lineTo(i*64+32,0);k.lineTo(i*64+96,128);k.lineTo(i*64+64,128);k.fill()}});
-const M={ sun:[mat('#fff',{map:check('#ffd257','#ffc02e')}),mat('#ee7a1b')], sea:[mat('#fff',{map:check('#d3f2ea','#aee3d8')}),mat('#0d9aa0')], pink:[mat('#fff',{map:check('#ffb3bd','#ff98a7')}),mat('#cf2f55')],
-  rail:mat('#ffffff'), haz:mat('#fff',{map:stripes}), post:mat('#2b3f63'), gold:mat('#ffc928',{emissive:'#7a4d00'}), goal:mat('#fff',{map:check('#ffffff','#16314f')}) };
+const M={ sun:[mat('#fff',{map:tiles('#ffd257','#ffc02e')}),mat('#ee7a1b')], sea:[mat('#fff',{map:tiles('#d3f2ea','#aee3d8')}),mat('#0d9aa0')], pink:[mat('#fff',{map:tiles('#ffb3bd','#ff98a7')}),mat('#cf2f55')],
+  rail:mat('#ffffff'), haz:mat('#fff',{map:stripes}), post:mat('#2b3f63'), gold:mat('#ffc928',{emissive:'#7a4d00'}), goal:mat('#fff',{map:tiles('#ffffff','#16314f')}) };
 
 // box whose texture keeps the same scale on every face (one tile is 2 units)
 function boxMesh(w,h,l,m){
@@ -180,34 +183,76 @@ function boxMesh(w,h,l,m){
 }
 
 // ================= course pieces =================
-// solids: boxes the marble can touch. move(t) returns a new centre (and optional spin) for moving ones.
-let solids=[], movers=[], checks=[], coins=[], pads=[], route=[], hammers=[], passed=[], END=0, total=1;
-const cur=V();     // front edge of the course so far; the course runs towards -z
+// Pieces are written as if the track always ran straight along -z. F is the frame they are placed in:
+// where the current straight begins, which way it heads, and how far along the course that is.
+// solids: things the marble can touch. move(t) returns a new centre (and optional spin) for moving ones.
+let solids=[], movers=[], checks=[], coins=[], pads=[], route=[], trail=[], path=[], hammers=[], passed=[], goal=null;
+let F={x:0,z:0,yaw:0,s:0};
+const cur=V();     // front edge of the course so far, inside F
+const UP=V(0,1,0), W=(q,f=F)=>{const c=Math.cos(f.yaw),n=Math.sin(f.yaw);return V(f.x+q.x*c+q.z*n,q.y,f.z-q.x*n+q.z*c)};
+const mark=()=>{const w=W(cur);path.push({s:F.s-cur.z,x:w.x,y:w.y,z:w.z,yaw:F.yaw})};
 function solid(c,h,m,o={}){
-  const s={c:c.clone(),q:new THREE.Quaternion(),h,v:V(),w:0,mesh:m===null?null:boxMesh(h.x*2,h.y*2,h.z*2,m),...o};
-  if(o.pitch)s.q.setFromAxisAngle(V(1,0,0),o.pitch);
+  const f=F, yaw=f.yaw+(o.turn||0), s={h,v:V(),w:0,mesh:m===null?null:boxMesh(h.x*2,h.y*2,h.z*2,m),s:f.s-c.z,...o,c:W(c),yaw,q:new THREE.Quaternion().setFromAxisAngle(UP,yaw)};
+  if(o.pitch)s.q.multiply(new THREE.Quaternion().setFromAxisAngle(V(1,0,0),o.pitch));
+  if(o.move)s.move=t=>{const m=o.move(t),w=W(m,f);if(m.a!==undefined)w.a=yaw+m.a;return w};
   s.qi=s.q.clone().invert(); s.reach=h.length()+.6;
   if(s.mesh){s.mesh.position.copy(s.c);s.mesh.quaternion.copy(s.q)}
   solids.push(s); if(s.move)movers.push(s); return s;
 }
 // a stretch of track from the current edge
 function road(len,{w=7,drop=0,skin='sun',rail=false,dx=0}={}){
-  cur.x+=dx; const a=-Math.atan2(drop,len), L=Math.hypot(len,drop), n=V(0,Math.cos(a),Math.sin(a));
+  cur.x+=dx; mark(); const a=-Math.atan2(drop,len), L=Math.hypot(len,drop), n=V(0,Math.cos(a),Math.sin(a));
   const mid=V(cur.x,cur.y-drop/2,cur.z-len/2), at={x:cur.x,y:cur.y,z:cur.z,w,len};
   solid(mid.clone().addScaledVector(n,-.5),V(w/2,.5,L/2),M[skin],{pitch:a});
   if(rail)for(const s of [-1,1])solid(mid.clone().addScaledVector(n,.3).add(V(s*(w/2+.15),0,0)),V(.15,.8,L/2),M.rail,{pitch:a});
-  route.push([cur.x,cur.z-len/2],[cur.x,cur.z-len+.5]); cur.y-=drop; cur.z-=len; return at;
+  route.push([cur.x,cur.z-len/2],[cur.x,cur.z-len+.5]); cur.y-=drop; cur.z-=len; mark(); return at;
 }
-const coin=(x,y,z)=>coins.push({p:V(x,y+.75,z),got:false});
+const flush=()=>{for(const [x,z] of route){const w=W(V(x,0,z));trail.push({s:F.s-z,x:w.x,z:w.z})}route=[]};
+// A smooth turn. deg > 0 turns right. The surface is one exact shape, so there are no seams to bump over.
+// bank raises the outer edge; rail is 'outer', 'both' or nothing; blocks and sliders are places along the turn, 0 to 1.
+function arc(deg,{R=12,w=6,drop=0,skin='sea',rail='',bank=0,coins:nc=3,blocks=[],sliders=[],sp=1.1}={}){
+  flush(); const f=F, sg=Math.sign(deg), th=Math.abs(deg)*Math.PI/180, cx=cur.x+sg*R, cz=cur.z, y0=cur.y, x0=cur.x;
+  const ease=u=>{u=clamp(u,0,1);return u*u*(3-2*u)}, e=Math.min(.5,th/2), lift=a=>ease(a/e)*ease((th-a)/e);
+  const top=(p,a)=>y0-drop*a/th+bank*(p-R)*lift(a), P=(a,l,up=0)=>V(cx-sg*(R+l)*Math.cos(a),top(R+l,a)+up,cz-(R+l)*Math.sin(a));
+  const slab=(l0,l1,up,thick,m)=>{
+    const pos=[],uv=[],g=new THREE.BufferGeometry(), N=Math.ceil(th/.06), quad=(a,b,c,d,ua,ub,uc,ud)=>{for(const q of [a,b,c,a,c,d])pos.push(q.x,q.y,q.z);for(const t of [ua,ub,uc,ua,uc,ud])uv.push(...t)};
+    const at=(i,l,y)=>{const a=th*i/N,q=P(a,l,up-y);return W(q,f)}, len=i=>R*th*i/N/3;
+    // sg flips which side is which, so swap corners to keep every face pointing outwards
+    const face=(a,b,c,d,ua,ub,uc,ud)=>sg>0?quad(a,b,c,d,ua,ub,uc,ud):quad(d,c,b,a,ud,uc,ub,ua);
+    for(let i=0;i<N;i++)face(at(i,l0,0),at(i+1,l0,0),at(i+1,l1,0),at(i,l1,0),[(l0+w)/3,len(i)],[(l0+w)/3,len(i+1)],[(l1+w)/3,len(i+1)],[(l1+w)/3,len(i)]);
+    const topCount=pos.length/3;
+    for(let i=0;i<N;i++){const t=[0,0],b=[0,.3];
+      face(at(i,l1,0),at(i+1,l1,0),at(i+1,l1,thick),at(i,l1,thick),t,t,b,b); face(at(i+1,l0,0),at(i,l0,0),at(i,l0,thick),at(i+1,l0,thick),t,t,b,b); face(at(i,l1,thick),at(i+1,l1,thick),at(i+1,l0,thick),at(i,l0,thick),t,t,b,b)}
+    for(const [i,k] of [[0,1],[N,0]]){const q=[at(i,l0,0),at(i,l1,0),at(i,l1,thick),at(i,l0,thick)];if(k)face(...q,[0,0],[0,0],[0,0],[0,0]);else face(...q.reverse(),[0,0],[0,0],[0,0],[0,0])}
+    g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); g.computeVertexNormals();
+    g.addGroup(0,topCount,0); g.addGroup(topCount,pos.length/3-topCount,1);
+    const o=new THREE.Mesh(g,Array.isArray(m)?m:[m,m]); o.castShadow=o.receiveShadow=true; world.add(o);
+    solids.push({arc:true,c:W(V(cx,0,cz),f),cs:Math.cos(f.yaw),sn:Math.sin(f.yaw),sg,th,r0:R+l0,r1:R+l1,top:(p,a)=>top(p,a)+up,thick,s:f.s-cz+R*th/2,v:V(),w:0});
+  };
+  slab(-w/2,w/2,0,1,M[skin]);
+  if(rail)slab(w/2,w/2+.3,1.1,1.6,M.rail); if(rail==='both')slab(-w/2-.3,-w/2,1.1,1.6,M.rail);
+  const sAt=a=>f.s-cz+R*a;
+  for(let i=0,n=Math.ceil(th/.07);i<=n;i++){const a=th*i/n,q=W(P(a,0),f);path.push({s:sAt(a),x:q.x,y:q.y,z:q.z,yaw:f.yaw-sg*a})}
+  const ways=[];
+  for(let i=0;i<nc;i++){const a=th*(i+.5)/nc;if([...blocks,...sliders].some(b=>Math.abs(b*th-a)*R<1.6))continue;const q=P(a,0);coin(q.x,q.y,q.z)}
+  blocks.forEach((b,i)=>{const k=i%2?1:-1,bw=w*.46,a=th*b,q=P(a,k*(w-bw)/2,.6);solid(q,V(bw/2,.75,.55),M.haz,{turn:-sg*a,s:sAt(a)});const o=P(a,-k*w*.25);coin(o.x,o.y,o.z);ways.push([a,-k*w*.25])});
+  sliders.forEach((b,i)=>{const a=th*b,sl=w*.36;solid(P(a,0,.7),V(w*.17,.75,.6),M.haz,{turn:-sg*a,s:sAt(a),dodge:true,wide:w,move:t=>P(a,sl*Math.sin(t*(sp+i*.13)+i*2.1),.7)})});
+  for(let a=.15;a<th;a+=.15)if(!ways.some(q=>Math.abs(q[0]-a)*R<2.6))ways.push([a,0]);
+  for(const [a,l] of ways.sort((p,q)=>p[0]-q[0])){const q=W(P(a,l),f);trail.push({s:sAt(a),x:q.x,z:q.z})}
+  const end=W(P(th,0),f); F={x:end.x,z:end.z,yaw:f.yaw-sg*th,s:sAt(th)}; cur.set(0,y0-drop,0);
+}
+const coin=(x,y,z)=>coins.push({p:W(V(x,y+.75,z)),got:false});
 const coinLine=(r,n,x=0)=>{for(let i=0;i<n;i++)coin(r.x+x,r.y,r.z-(i+.5)*r.len/n)};
-const post=(w,h,l,x,y,z,m=M.post)=>{const o=boxMesh(w,h,l,m);o.position.set(x,y,z);return o};
+const post=(w,h,l,x,y,z,m=M.post)=>{const o=boxMesh(w,h,l,m);o.position.copy(W(V(x,y,z)));o.rotation.y=F.yaw;return o};
+const check=(p,flags,hit)=>checks.push({p:W(p),yaw:F.yaw,s:F.s-p.z,flags,hit});
+const fades=(z,parts)=>passed.push({p:W(V(cur.x,0,z)),yaw:F.yaw,s:F.s-z,parts});   // tall things that fade once passed
 function flag(r,d=2){
   const p=V(r.x,r.y,r.z-d), flags=[-1,1].map(s=>{post(.14,2.4,.14,p.x+s*(r.w/2-.15),p.y+1.2,p.z);return post(.9,.55,.06,p.x+s*(r.w/2-.65),p.y+2.1,p.z,mat('#ffffff'))});
-  checks.push({p,flags,hit:false});
+  check(p,flags,false);
 }
 // Each piece opens with a checkpoint. Bigger numbers for speed (sp) and count (n), and smaller widths (w), are harder.
 const PIECES={
-  start(){ road(12,{rail:true}); checks.push({p:V(0,0,-3),flags:[],hit:true}); const r=road(10,{rail:true,drop:2.5}); coin(0,r.y-1.25,r.z-5) },
+  start(){ road(12,{rail:true}); check(V(0,0,-3),[],true); const r=road(10,{rail:true,drop:2.5}); coin(0,r.y-1.25,r.z-5) },
   // fixed blocks to weave between
   slalom({n=3,w=3.5,gap=7.5,first=false}={}){
     if(!first)flag(road(5,{skin:'sun'}));
@@ -225,7 +270,7 @@ const PIECES={
       for(const s of [-1,1])solid(V(r.x,r.y+.7,z),V(2.7,.7,.4),M.haz,{door:s>0&&mid,move:t=>({x:mid(t)+s*(gap/2+2.7),y:r.y+.7,z})});
       coin(r.x,r.y,z-4.5)} },
   jump({gap=4.5}={}){
-    road(9,{drop:2,rail:true}); let r=road(12,{rail:true}); flag(r); pads.push({x:r.x,y:r.y,z:r.z-10,w:3.5,l:2});
+    road(9,{drop:2,rail:true}); let r=road(12,{rail:true}); flag(r); pads.push({p:W(V(r.x,r.y,r.z-10)),yaw:F.yaw,w:3.5,l:2});
     r=road(5,{drop:-1.2,rail:true}); for(let i=0;i<3;i++)coin(r.x,r.y+2.1,cur.z-1-i*1.3);
     cur.z-=gap; cur.y-=1.4; coinLine(road(17,{skin:'sea',rail:true}),2) },
   spinner({sp=.95,arms=1}={}){
@@ -243,21 +288,23 @@ const PIECES={
     flag(road(6)); const r=road(n*7.5+2.5,{w});
     for(let i=0;i<n;i++){
       const z=r.z-5-i*7.5, py=r.y+6.4, len=5.5, x0=r.x, ang=t=>Math.sin(t*(sp+i*.12)+i*1.7);
-      const g=new THREE.Group(); g.position.set(x0,py,z); g.add(post(.18,len,.18,0,-len/2,0)); world.add(g);
+      const g=new THREE.Group(); g.position.copy(W(V(x0,py,z))); g.rotation.y=F.yaw; const arm=boxMesh(.18,len,.18,M.post); arm.position.y=-len/2; g.add(arm); world.add(g);
       const parts=[g,...[-1,1].map(s=>post(.3,7.4,.3,x0+s*3.1,r.y+2.9,z)),post(6.5,.3,.3,x0,py+.1,z)];
       parts.push(solid(V(x0,py-len,z),V(.85,.65,.65),M.haz,{dodge:true,roll:ang,move:t=>{const a=ang(t);return{x:x0+Math.sin(a)*len,y:py-Math.cos(a)*len,z}}}).mesh);
-      hammers.push({g,ang}); passed.push({z,parts}); coin(x0,r.y,z-3.6);
+      hammers.push({g,ang}); fades(z,parts); coin(x0,r.y,z-3.6);
     } },
   // heavy blocks that slam down on the track; roll under while they are up
   stompers({n=2,sp=1.4}={}){
     flag(road(6,{w:6,skin:'pink'})); const r=road(n*8+2,{w:5,skin:'pink'});
     for(let i=0;i<n;i++){const z=r.z-6-i*8,lift=t=>2.7*clamp(.55+1.3*Math.sin(t*sp+i*2.2),0,1);
       const m=solid(V(r.x,r.y+.95,z),V(2.4,.9,.9),M.haz,{stomp:lift,move:t=>({x:r.x,y:r.y+.95+lift(t),z})}).mesh;
-      passed.push({z,parts:[m,...[-1,1].map(s=>post(.35,5.4,.35,r.x+s*2.75,r.y+2.2,z)),post(5.9,.35,.35,r.x,r.y+4.9,z)]}); coin(r.x,r.y,z-4)} },
+      fades(z,[m,...[-1,1].map(s=>post(.35,5.4,.35,r.x+s*2.75,r.y+2.2,z)),post(5.9,.35,.35,r.x,r.y+4.9,z)]); coin(r.x,r.y,z-4)} },
   zigzag({turns=[1,1,-1,-1],dx=2.2,w=4}={}){ flag(road(5,{w:5,skin:'pink'})); for(const t of turns){const r=road(6,{w,skin:'pink',dx:t*dx});coin(r.x,r.y,r.z-3)} },
+  // one or more turns in a row; each entry in turns is an angle, positive to the right
+  curve({turns=[90],w=6,cp=true,skin='sea',...o}={}){ if(cp)flag(road(5,{w:Math.max(w,5),skin})); for(const t of turns)arc(t,{w,skin,...o}) },
   finish(){
     road(11,{w:6,skin:'sea',drop:3,rail:true}); const r=road(17,{w:8,skin:'sea',rail:true});
-    END=r.z-8; total=-END-3; solid(V(r.x,r.y+.6,r.z-17.2),V(4.3,.9,.2),M.goal);
+    const END=r.z-8; goal={p:W(V(r.x,r.y,END)),yaw:F.yaw,s:F.s-END}; solid(V(r.x,r.y+.6,r.z-17.2),V(4.3,.9,.2),M.goal);
     for(const s of [-1,1])post(.5,5,.5,r.x+s*3.7,r.y+2.5,END,M.rail);
     post(8,1.5,.4,r.x,r.y+5,END,M.goal); post(8,.02,1.2,r.x,r.y+.015,END,M.goal) }
 };
@@ -275,6 +322,17 @@ const LEVELS=[
  {name:'Night shift',sky:3,run:[['narrow',{len:20,w:2.2}],['hammers',{n:4,sp:1.7}],['doors',{n:3,sp:.95,gap:2.4}],['jump',{gap:5.4}],['spinner',{sp:.95,arms:2}],['stompers',{n:3,sp:1.5}],['zigzag',{turns:[1,1,-1,-1,-1,1],dx:2,w:3.3}],['slalom',{n:5,w:3.9,gap:6.5}]]},
  {name:'Thin ice',sky:4,run:[['sliders',{n:4,sp:1.6,amp:2.3}],['narrow',{len:22,w:1.9}],['ferry',{n:3,sp:.95,amp:2.2}],['stompers',{n:4,sp:1.6}],['hammers',{n:4,sp:1.8,w:4.6}],['jump',{gap:5.7}],['zigzag',{turns:[1,-1,1,1,-1,-1],dx:1.9,w:3}],['spinner',{sp:1.1,arms:2}]]},
  {name:'Marble master',sky:3,run:[['slalom',{first:true,n:5,w:4.1,gap:6}],['doors',{n:3,sp:1.1,gap:2.2}],['hammers',{n:5,sp:1.9,w:4.4}],['narrow',{len:24,w:1.7}],['stompers',{n:4,sp:1.75}],['jump',{gap:6}],['ferry',{n:3,sp:1.05,amp:2.3}],['sliders',{n:5,sp:1.7,amp:2.4}],['spinner',{sp:1.2,arms:2}],['zigzag',{turns:[1,-1,1,-1,-1,1,1],dx:1.8,w:2.7}]]},
+ // winding courses
+ {name:'Round the bend',sky:5,tip:'Your first turns. The camera follows the track, so just steer into the curve.',run:[['curve',{turns:[45],R:16,w:6.5,rail:'both',bank:.12}],['slalom',{n:2,w:2.8,gap:9}],['curve',{turns:[-60],R:15,w:6.5,rail:'outer',bank:.12}],['curve',{turns:[50,-50],R:15,w:6,cp:false,skin:'pink'}]]},
+ {name:'Snake path',sky:5,tip:'Left, right, left. Ease off before each change of direction.',run:[['curve',{turns:[60,-60,60],R:13,w:5.6}],['sliders',{n:2,sp:1}],['curve',{turns:[-90],R:13,w:5.6,rail:'outer',skin:'pink'}],['narrow',{len:12,w:3.4}],['curve',{turns:[45],R:14,w:5.4,blocks:[.5]}]]},
+ {name:'Downhill banks',sky:1,tip:'Steep, banked corners. Let the outer edge carry you round.',run:[['curve',{turns:[90],R:15,w:6,rail:'outer',bank:.28,drop:3}],['jump',{gap:4}],['curve',{turns:[-90],R:14,w:5.6,bank:.28,drop:2.5,skin:'pink'}],['curve',{turns:[-50,50],R:12,w:5,drop:1}],['spinner',{sp:.7}]]},
+ {name:'Hairpin',sky:1,tip:'A full half-turn with nothing on the outside. Slow in, steady out.',run:[['narrow',{len:14,w:3}],['curve',{turns:[180],R:11,w:5,coins:5}],['hammers',{n:2,sp:1.3}],['curve',{turns:[-90],R:11,w:4.8,skin:'pink',blocks:[.35,.7]}],['doors',{n:1,sp:.7,gap:2.8}],['curve',{turns:[-60],R:12,w:4.8}]]},
+ {name:'Sidewinder',sky:2,tip:'Blocks slide across the bends now.',run:[['curve',{turns:[70,-70,70,-70],R:11,w:4.6}],['ferry',{sp:.8}],['curve',{turns:[80],R:14,w:6,sliders:[.3,.7],sp:1,skin:'pink'}],['stompers',{n:2,sp:1.3}],['curve',{turns:[-80],R:13,w:4.6,blocks:[.3,.65]}]]},
+ {name:'Switchback',sky:6,tip:'Three hairpins down the mountain.',run:[['curve',{turns:[170],R:11,w:4.6,drop:2,coins:5}],['sliders',{n:3,sp:1.35}],['curve',{turns:[-170],R:11,w:4.4,drop:2,skin:'pink',coins:5}],['hammers',{n:3,sp:1.55}],['curve',{turns:[160],R:11,w:4.4,drop:2,blocks:[.3,.6]}],['zigzag',{dx:2,w:3.8}]]},
+ {name:'Corkscrew',sky:3,tip:'One long downhill spiral, then try to stay calm.',run:[['curve',{turns:[270],R:17,w:4.6,drop:6,bank:.12,coins:8}],['spinner',{sp:.9,arms:2}],['narrow',{len:18,w:2.3}],['curve',{turns:[-100],R:12,w:4.6,skin:'pink',sliders:[.35,.7],sp:1.2}],['jump',{gap:5.2}],['curve',{turns:[-80,80],R:10,w:4}]]},
+ {name:'Serpent',sky:6,tip:'Tight, thin and always turning.',run:[['curve',{turns:[80,-80,80,-80,60],R:10,w:3.6}],['stompers',{n:3,sp:1.5}],['curve',{turns:[-120],R:12,w:4.6,blocks:[.2,.45,.7],skin:'pink'}],['ferry',{n:2,sp:.95,amp:2.2}],['curve',{turns:[90,-90],R:10,w:3.2}],['hammers',{n:3,sp:1.75,w:4.6}]]},
+ {name:'Whiplash',sky:4,tip:'Fast hazards between sharp corners.',run:[['doors',{n:2,sp:1,gap:2.4}],['curve',{turns:[90,-90,90],R:8,w:3.4}],['sliders',{n:4,sp:1.6,amp:2.3}],['curve',{turns:[-150],R:11,w:4.4,sliders:[.25,.5,.75],sp:1.35,skin:'pink'}],['jump',{gap:5.7}],['curve',{turns:[-60,60,-60],R:9,w:3}],['spinner',{sp:1.1,arms:2}],['stompers',{n:3,sp:1.65}]]},
+ {name:'The grand tour',sky:3,tip:'Every trick on one long, winding road. Good luck.',run:[['curve',{turns:[70,-70,-70,70],R:9,w:3.2}],['hammers',{n:4,sp:1.85,w:4.5}],['curve',{turns:[180],R:12,w:4.2,drop:3,sliders:[.25,.5,.75],sp:1.4}],['narrow',{len:22,w:1.8}],['doors',{n:3,sp:1.1,gap:2.2}],['curve',{turns:[-170],R:11,w:3,drop:2,skin:'pink',coins:6}],['jump',{gap:6}],['ferry',{n:3,sp:1.05,amp:2.3}],['curve',{turns:[-90],R:10,w:4,blocks:[.3,.65]}],['stompers',{n:4,sp:1.75}],['curve',{turns:[60,-60,60,-60],R:8,w:2.8}],['spinner',{sp:1.2,arms:2}]]},
 ];
 // sky top, upper, horizon, bottom; cloud colour; warm bounce light; light strength
 const SKIES=[
@@ -283,17 +341,25 @@ const SKIES=[
  {c:['#4a2f7d','#c4568f','#f79a7e','#ffcf8f'],cloud:'#f3b6c4',warm:'#ffb09a',k:.95},
  {c:['#0a1440','#22367c','#4a63ad','#7a6fb5'],cloud:'#8391cc',warm:'#b9b4ff',k:.9},
  {c:['#1d8f9e','#8fe0dc','#e4fbf7','#a9d4ee'],cloud:'#ffffff',warm:'#d9f0ff',k:1},
+ {c:['#5b8fe0','#a9c8f5','#ffd3dc','#ffb7a8'],cloud:'#fff3f6',warm:'#ffd0d4',k:1},
+ {c:['#0b4a5e','#1f8a7d','#8fd6a4','#f3e08c'],cloud:'#d6f2df',warm:'#e6f0b0',k:.97},
 ];
 let chev=paint(128,128,k=>{k.fillStyle='#16314f';k.fillRect(0,0,128,128);k.fillStyle='#7cf5ff';for(const y of [0,64]){k.beginPath();k.moveTo(8,y+56);k.lineTo(64,y+8);k.lineTo(120,y+56);k.lineTo(120,y+36);k.lineTo(64,y-12);k.lineTo(8,y+36);k.fill()}});
 const coinGeo=new THREE.CylinderGeometry(.42,.42,.12,20); coinGeo.rotateX(Math.PI/2);
 const G_={grass:mat('#58b947'),rock:mat('#a8694a'),leaf:mat('#2f8f4a'),wood:mat('#7a4a2b')};
 const BALLOONS=[['#e0263c','#fff'],['#ffc02e','#0d9aa0'],['#fff','#cf2f55']].map(([a,b])=>[mat('#fff',{map:paint(256,8,k=>{for(let j=0;j<8;j++){k.fillStyle=j%2?a:b;k.fillRect(j*32,0,32,8)}})}),mat(a)]);
 let level=0;
+// position and heading at a distance along the course; carries on straight beyond either end
+function courseAt(s){
+  let i=1; while(i<path.length-1&&path[i].s<s)i++; const a=path[i-1], b=path[i], k=b.s>a.s?(s-a.s)/(b.s-a.s):1;
+  if(k<0||k>1){const e=k<0?a:b,d=s-e.s;return{x:e.x-Math.sin(e.yaw)*d,y:e.y,z:e.z-Math.cos(e.yaw)*d,yaw:e.yaw}}
+  return{x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,z:a.z+(b.z-a.z)*k,yaw:a.yaw+(b.yaw-a.yaw)*k};
+}
 function build(n){
   level=n; for(const h of passed)h.mats.forEach(m=>m.dispose()); world.traverse(o=>{if(o.geometry&&o.geometry!==coinGeo)o.geometry.dispose()}); scene.remove(world); world=new THREE.Group(); scene.add(world);
-  solids=[];movers=[];checks=[];coins=[];pads=[];route=[];hammers=[];passed=[]; cur.set(0,0,0);
-  for(const [name,o] of [['start'],...LEVELS[n].run,['finish']])PIECES[name](o);
-  for(const p of pads){const o=new THREE.Mesh(new THREE.PlaneGeometry(p.w,p.l),new THREE.MeshBasicMaterial({map:chev}));o.rotation.x=-Math.PI/2;o.position.set(p.x,p.y+.02,p.z);world.add(o)}
+  solids=[];movers=[];checks=[];coins=[];pads=[];route=[];trail=[];path=[];hammers=[];passed=[]; cur.set(0,0,0); F={x:0,z:0,yaw:0,s:0};
+  for(const [name,o] of [['start'],...LEVELS[n].run,['finish']]){PIECES[name](o);flush()}
+  for(const p of pads){const o=new THREE.Mesh(new THREE.PlaneGeometry(p.w,p.l),new THREE.MeshBasicMaterial({map:chev}));o.rotation.order='YXZ';o.rotation.y=p.yaw;o.rotation.x=-Math.PI/2;o.position.copy(p.p);o.position.y+=.02;world.add(o)}
   for(const c of coins){c.o=new THREE.Mesh(coinGeo,M.gold);c.o.castShadow=true;c.o.position.copy(c.p);world.add(c.o)}
   // each fading obstacle gets its own copies of the shared materials
   for(const h of passed){
@@ -306,16 +372,19 @@ function build(n){
   scene.background=paint(4,512,k=>{const g=k.createLinearGradient(0,0,0,512);[0,.32,.5,1].forEach((p,i)=>g.addColorStop(p,S.c[i]));k.fillStyle=g;k.fillRect(0,0,4,512)});
   scene.fog.color.copy(lin(S.c[2])); hemi.groundColor.copy(lin(S.warm)); hemi.intensity=.68*S.k; sun.intensity=.5*S.k;
   // scenery: clouds, floating islands, balloons
-  let seed=7+n*31; const R=(a,b)=>{seed=(seed*16807)%2147483647;return a+(b-a)*seed/2147483647}, yAt=z=>cur.y*clamp(z/cur.z,0,1), xAt=z=>{let b=0;for(const q of route)if(q[1]>=z)b=q[0];return b};
-  const puffs=[], m=new THREE.Matrix4(), q=new THREE.Quaternion(), far=-cur.z;
-  for(let i=0;i<far/5.7;i++){const z=R(25,cur.z-70),s=R(1,2.4),x=xAt(z)+(i%3?R(12,55)*(i%2?1:-1):R(-14,14)),y=yAt(z)-R(i%3?6:15,24);
+  let seed=7+n*31; const R=(a,b)=>{seed=(seed*16807)%2147483647;return a+(b-a)*seed/2147483647}, far=path[path.length-1].s;
+  // a spot beside the track, dir across from a point on the course; clear() keeps scenery off other parts of a winding course
+  const beside=(s,off)=>{const a=courseAt(s);return{x:a.x+Math.cos(a.yaw)*off,y:a.y,z:a.z-Math.sin(a.yaw)*off}};
+  const clear=(q,gap,above=1e9)=>path.every(t=>Math.hypot(t.x-q.x,t.z-q.z)>gap||t.y-q.y>above);
+  const puffs=[], m=new THREE.Matrix4(), q=new THREE.Quaternion();
+  for(let i=0;i<far/5.7;i++){const at=R(-25,far+70),s=R(1,2.4),b=beside(at,i%3?R(12,55)*(i%2?1:-1):R(-14,14)),{x,z}=b,y=b.y-R(i%3?6:15,24); if(!clear({x,y,z},10,8))continue;
     for(let j=0;j<5;j++)puffs.push(m.clone().compose(V(x+(j-2)*s*1.25,y+R(0,.6)*s,z+R(-1,1)*s),q,V(1,.72,1).multiplyScalar(s*(1.55-.38*Math.abs(j-2)))))}
   const cl=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,2),mat(S.cloud,{emissive:S.cloud,emissiveIntensity:.22}),puffs.length); puffs.forEach((p,i)=>cl.setMatrixAt(i,p)); cl.frustumCulled=false; world.add(cl);
   const add=(g,m,x,y,z)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);world.add(o);return o};
-  for(let i=0;i*28<far;i++){const z=-15-i*28,x=xAt(z)+(i%2?1:-1)*R(17,30),y=yAt(z)-R(3,9),s=R(3.5,6.5);
+  for(let i=0;i*28<far;i++){const b=beside(15+i*28,(i%2?1:-1)*R(17,30)),{x,z}=b,y=b.y-R(3,9),s=R(3.5,6.5); if(!clear(b,s+5))continue;
     add(new THREE.CylinderGeometry(s,s*.93,.9,9),G_.grass,x,y,z); add(new THREE.ConeGeometry(s*.93,s*1.7,9),G_.rock,x,y-.45-s*.85,z).rotation.x=Math.PI;
     for(let j=0;j<4;j++){const a=j*1.7+i,tx=x+Math.cos(a)*s*.55,tz=z+Math.sin(a)*s*.55,h=R(1,1.7);add(new THREE.CylinderGeometry(.16,.2,h,6),G_.wood,tx,y+.45+h/2,tz);add(new THREE.ConeGeometry(h*.75,h*2,7),G_.leaf,tx,y+.45+h*1.7,tz)}}
-  for(let i=0;i*42<far;i++){const z=-35-i*42,x=xAt(z)+(i%2?-1:1)*R(14,26),y=yAt(z)+R(3,10),[t,b]=BALLOONS[i%3];
+  for(let i=0;i*42<far;i++){const c=beside(35+i*42,(i%2?-1:1)*R(14,26)),{x,z}=c,y=c.y+R(3,10),[t,b]=BALLOONS[i%3]; if(!clear(c,9))continue;
     add(new THREE.SphereGeometry(3,20,14),t,x,y,z).scale.y=1.15; add(new THREE.CylinderGeometry(1.5,.55,1.6,12,1,true),b,x,y-3.6,z); add(new THREE.BoxGeometry(1,.8,1),G_.wood,x,y-5.3,z)}
 }
 
@@ -367,6 +436,16 @@ const STEP=1/240, GRAV=20;
 const SPEEDS=[{pull:15,max:6},{pull:20,max:8},{pull:27,max:10.5},{pull:36,max:13.5},{pull:48,max:17}];
 const p=V(), v=V(), surf=V(), a=V(), n=V(), vs=V(), prev=V();
 let clock=0, time=0, moved=false, grounded=0, boost=0, hold=0, low=0, at=0, got=0, falls=0;
+let prog=0, head=0;    // how far along the course the marble is, and the heading that steering and camera use
+// nearest point on the course, looking only near the last one so that neighbouring turns are not confused
+function track(){
+  let best=1e9, s=prog;
+  for(let i=1;i<path.length;i++){const a=path[i-1],b=path[i]; if(b.s<prog-6)continue; if(a.s>prog+12)break;
+    const dx=b.x-a.x,dz=b.z-a.z,l=dx*dx+dz*dz,k=l?clamp(((p.x-a.x)*dx+(p.z-a.z)*dz)/l,0,1):0,d=(a.x+dx*k-p.x)**2+(a.z+dz*k-p.z)**2;
+    if(d<best){best=d;s=a.s+(b.s-a.s)*k}}
+  prog=s;
+}
+const ahead=(o,q=p)=>-(q.x-o.p.x)*Math.sin(o.yaw)-(q.z-o.p.z)*Math.cos(o.yaw), across=(o,q=p)=>(q.x-o.p.x)*Math.cos(o.yaw)-(q.z-o.p.z)*Math.sin(o.yaw);
 function moveAll(dt){
   for(const s of movers){
     const m=s.move(clock); prev.copy(s.c); s.c.set(m.x,m.y,m.z);
@@ -374,39 +453,63 @@ function moveAll(dt){
     if(m.a!==undefined){s.q.setFromAxisAngle(V(0,1,0),m.a);s.qi.copy(s.q).invert()}
   }
 }
-function spawn(){p.copy(checks[at].p);p.y+=1.2;v.set(0,0,0);surf.set(0,0,0);low=checks[at].p.y;boost=0;hold=.5}
+function spawn(){p.copy(checks[at].p);p.y+=1.2;v.set(0,0,0);surf.set(0,0,0);low=checks[at].p.y;boost=0;hold=.5;prog=checks[at].s;head=checks[at].yaw}
 function reset(){
   clock=time=0;moved=false;at=0;got=0;falls=0;bits.visible=false;
   for(const c of coins){if(c.o.material!==M.gold)c.o.material.dispose();c.got=false;c.fade=0;c.o.visible=true;c.o.material=M.gold;c.o.position.copy(c.p);c.o.scale.setScalar(1)}
   checks.forEach((c,i)=>{c.hit=!i;c.flags.forEach(f=>f.material.color.set('#ffffff'))});
   moveAll(0); spawn(); $('coins').textContent=got+' / '+coins.length;
 }
+// respond to a contact along n; true if the marble was squashed and sent back
+function touch(s){
+  vs.copy(s.v); if(s.w){vs.x+=s.w*(p.z-s.c.z);vs.z-=s.w*(p.x-s.c.x)}
+  const into=(v.x-vs.x)*n.x+(v.y-vs.y)*n.y+(v.z-vs.z)*n.z;
+  if(s.stomp&&n.y<-.5&&grounded>0){falls++;spawn();toast('Squashed');return true}
+  if(into<0)v.addScaledVector(n,-into*(into<-2?1.3:1));
+  if(n.y>.6){grounded=.08;surf.copy(vs);low=p.y}
+}
+// contact with a turn: works in polar coordinates around its centre. Sets n and moves the marble out.
+function touchArc(s){
+  const wx=p.x-s.c.x, wz=p.z-s.c.z, x=wx*s.cs-wz*s.sn, z=wx*s.sn+wz*s.cs, r=Math.hypot(x,z);
+  if(r<s.r0-RAD||r>s.r1+RAD||r<.01)return false;
+  let a=Math.atan2(-z,-s.sg*x); if(a<s.th/2-Math.PI)a+=2*Math.PI; else if(a>s.th/2+Math.PI)a-=2*Math.PI;
+  const rc=clamp(r,s.r0,s.r1), ac=clamp(a,0,s.th), y=s.top(rc,ac); let lx,ly,lz,d;
+  if(rc===r&&ac===a&&p.y>y-.4){   // over the surface: push along its slope
+    const e=.01, gr=(s.top(r+e,a)-s.top(r-e,a))/(2*e), ga=(s.top(r,Math.min(s.th,a+e))-s.top(r,Math.max(0,a-e)))/((Math.min(s.th,a+e)-Math.max(0,a-e))*r);
+    lx=-gr*x/r-ga*s.sg*Math.sin(a); lz=-gr*z/r+ga*Math.cos(a); ly=1; const l=Math.hypot(lx,ly,lz); lx/=l;ly/=l;lz/=l; d=(p.y-y)*ly;
+  }else{                          // beside it: push away from the nearest edge
+    lx=x+s.sg*rc*Math.cos(ac); lz=z+rc*Math.sin(ac); ly=p.y-clamp(p.y,y-s.thick,y); d=Math.hypot(lx,ly,lz); if(d===0)return false; lx/=d;ly/=d;lz/=d;
+  }
+  if(d>=RAD)return false;
+  n.set(lx*s.cs+lz*s.sn,ly,-lx*s.sn+lz*s.cs); p.addScaledVector(n,RAD-d); return true;
+}
 function step(dt){
   clock+=dt; moveAll(dt); if(hold>0)hold-=dt;
-  const S=SPEEDS[speed-1], grip=grounded>0?1:.4;
-  if(hold<=0){v.x+=tilt.x*S.pull*1.25*grip*dt; v.z+=(boost>0?0:tilt.y)*S.pull*grip*dt}   // no braking or pushing during a boost, so the jump always clears
-  // rolling drag is relative to whatever the marble is standing on
-  if(grounded>0){v.x-=(v.x-surf.x)*1.9*dt; if(boost<=0)v.z-=(v.z-surf.z)*.8*dt}
+  track(); head+=(courseAt(prog+1.5).yaw-head)*(1-Math.exp(-dt*9));
+  const S=SPEEDS[speed-1], grip=grounded>0?1:.4, fx=-Math.sin(head), fz=-Math.cos(head), rx=-fz, rz=fx;   // forward and right
+  // tilt and rolling drag work along and across the track, and drag is relative to whatever the marble is standing on
+  let f=0, c=0;
+  if(hold<=0){c=tilt.x*S.pull*1.25*grip; f=-(boost>0?0:tilt.y)*S.pull*grip}   // no braking or pushing during a boost, so the jump always clears
+  if(grounded>0){const ux=v.x-surf.x,uz=v.z-surf.z; c-=(ux*rx+uz*rz)*1.9; if(boost<=0)f-=(ux*fx+uz*fz)*.8}
+  v.x+=(f*fx+c*rx)*dt; v.z+=(f*fz+c*rz)*dt;
   if(boost>0)boost-=dt; else{const h=Math.hypot(v.x,v.z); if(h>S.max){const k=1-(h-S.max)/h*Math.min(1,4*dt);v.x*=k;v.z*=k}}
   v.y-=GRAV*dt; p.addScaledVector(v,dt); if(grounded>0)grounded-=dt;
   for(const s of solids){
-    if(Math.abs(p.z-s.c.z)>s.reach)continue;
+    if(s.arc){if(touchArc(s))touch(s);continue}
+    const ox=p.x-s.c.x, oz=p.z-s.c.z; if(ox*ox+oz*oz>s.reach*s.reach)continue;
     a.copy(p).sub(s.c).applyQuaternion(s.qi);
     n.set(a.x-clamp(a.x,-s.h.x,s.h.x),a.y-clamp(a.y,-s.h.y,s.h.y),a.z-clamp(a.z,-s.h.z,s.h.z));
     const d=n.length(); if(d>=RAD||d===0)continue;
     n.divideScalar(d).applyQuaternion(s.q); p.addScaledVector(n,RAD-d);
-    vs.copy(s.v); if(s.w){vs.x+=s.w*(p.z-s.c.z);vs.z-=s.w*(p.x-s.c.x)}
-    const into=(v.x-vs.x)*n.x+(v.y-vs.y)*n.y+(v.z-vs.z)*n.z;
-    if(s.stomp&&n.y<-.5&&grounded>0){falls++;spawn();toast('Squashed');break}
-    if(into<0)v.addScaledVector(n,-into*(into<-2?1.3:1));
-    if(n.y>.6){grounded=.08;surf.copy(vs);low=p.y}
+    if(touch(s))break;
   }
-  for(const q of pads)if(p.y<q.y+1&&Math.abs(p.x-q.x)<q.w/2&&Math.abs(p.z-q.z)<q.l/2){v.z=Math.min(v.z,-14);boost=.9}
+  for(const q of pads)if(p.y<q.p.y+1&&Math.abs(across(q))<q.w/2&&Math.abs(ahead(q))<q.l/2){const x=-Math.sin(q.yaw),z=-Math.cos(q.yaw),k=14-(v.x*x+v.z*z);if(k>0){v.x+=k*x;v.z+=k*z}boost=.9}
   for(const c of coins)if(!c.got&&p.distanceToSquared(c.p)<1.1){c.got=true;c.fade=1;c.o.material=M.gold.clone();c.o.material.transparent=true;got++;$('coins').textContent=got+' / '+coins.length}
-  checks.forEach((c,i)=>{if(!c.hit&&grounded>0&&p.z<c.p.z&&p.z>c.p.z-6){c.hit=true;at=i;c.flags.forEach(f=>f.material.color.copy(lin('#2fbf5b')));toast('Checkpoint')}});
+  checks.forEach((c,i)=>{if(!c.hit&&grounded>0&&ahead(c)>0&&ahead(c)<6&&Math.abs(across(c))<8){c.hit=true;at=i;c.flags.forEach(f=>f.material.color.copy(lin('#2fbf5b')));toast('Checkpoint')}});
   if(!moved&&Math.hypot(v.x,v.z)>.3&&hold<=0)moved=true; if(moved)time+=dt;
-  if(p.y<low-9){falls++;spawn();toast('Back to the flag')}
-  if(p.z<END&&p.y>cur.y-1)win();
+  if(p.y<low-9||p.y<courseAt(prog).y-5.5){   // the second test stops a fall before it reaches a lower part of a winding course
+    falls++;spawn();toast('Back to the flag')}
+  if(prog>goal.s-6&&ahead(goal)>0&&Math.abs(across(goal))<6&&p.y>goal.p.y-1)win();
 }
 
 // ================= game flow =================
@@ -420,14 +523,16 @@ for(let i=1;i<=5;i++){const b=document.createElement('button');b.textContent=i;b
   // a run is timed at one speed, so changing it starts the run again
   if(mode==='pause'){reset();mode='ready';snapCam();card(title(),'New speed set. The level starts from the beginning.','Start')}
 };$('speeds').append(b)}
-for(let i=0;i<LEVELS.length;i++){const b=document.createElement('button');b.textContent=i+1;b.setAttribute('aria-label',`Level ${i+1}, ${LEVELS[i].name}`);b.onclick=()=>pickLevel(i);$('levels').append(b)}
-function pickLevel(n){cal=null;mode='ready';build(n);store('marble-run-level',n+1);reset();snapCam();marks();card(title(),LEVELS[n].tip||HINTS[n],'Start')}
+for(let i=0;i<LEVELS.length;i++){const b=document.createElement('button');b.textContent=i+1;b.setAttribute('aria-label',`Level ${i+1}, ${LEVELS[i].name}`);b.onclick=()=>pickLevel(i);$(i<10?'levels':'levels2').append(b)}
+$('pick').onclick=()=>{$('card').hidden=true;$('lvls').hidden=false};
+$('back').onclick=()=>{$('lvls').hidden=true;$('card').hidden=false};
+function pickLevel(n){cal=null;$('lvls').hidden=true;mode='ready';build(n);store('marble-run-level',n+1);reset();snapCam();marks();card('Level '+(n+1),LEVELS[n].tip||HINTS[n],'Start')}
 const HINTS=['A gentle course to get the feel of tilting.','Blocks start to slide. Wait for a clear side.','Hit the boost pad straight on to clear the jump.','Watch the hammers, and ride the moving platform across.','A bit of everything.','Stompers: roll under while they are up.','Two arms on the spinner now. Keep moving with it.','Longer, faster and narrower.','The bridge is less than two marbles wide.','Everything, at full tilt.'];
-function marks(){$('levels').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i===level));$('lv').textContent='Level '+(level+1);
+function marks(){$('lvls').querySelectorAll('.grid button').forEach((b,i)=>b.setAttribute('aria-pressed',i===level));$('lv').textContent='Level '+(level+1);$('pickName').textContent=title();
   $('speeds').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i+1===speed));showBest()}
 function win(){
   mode='won'; const t=+time.toFixed(1), old=getBest(), rec=!old||t<old; if(rec)store(key(),t); showBest();
-  bitP.forEach(b=>{b.p.set(p.x+(Math.random()-.5)*7,p.y+4,END+(Math.random()-.5)*2);b.v.set((Math.random()-.5)*7,Math.random()*7,(Math.random()-.5)*7)}); bits.visible=true;
+  bitP.forEach(b=>{b.p.set(goal.p.x+(Math.random()-.5)*7,p.y+4,goal.p.z+(Math.random()-.5)*7);b.v.set((Math.random()-.5)*7,Math.random()*7,(Math.random()-.5)*7)}); bits.visible=true;
   try{navigator.vibrate?.([30,40,60])}catch{}
   setTimeout(()=>{if(mode==='won')card(`Level ${level+1} complete`,`${t.toFixed(1)} seconds, ${got} of ${coins.length} coins, ${falls===1?'1 fall':falls+' falls'}.${old&&rec?' A new best time.':''}`,level+1<LEVELS.length?'Next level':'Play again')},1300);
 }
@@ -456,21 +561,22 @@ const look=V(), eye=V(), wantE=V(), wantL=V(), axis=V(), dq=new THREE.Quaternion
 function aim(k){
   // above and behind the marble, looking down the course
   const y=Math.max(p.y,low-2);
-  wantE.set(p.x*.9+checksX()*.1,y+5,p.z+7.6); wantL.set(p.x,y-.2,p.z-5.5);
+  const c=courseAt(prog), fx=-Math.sin(head), fz=-Math.cos(head), bx=p.x*.9+c.x*.1, bz=p.z*.9+c.z*.1;
+  wantE.set(bx-fx*7.6,y+5,bz-fz*7.6); wantL.set(p.x+fx*5.5,y-.2,p.z+fz*5.5);
   eye.lerp(wantE,k); look.lerp(wantL,Math.min(1,k*1.3)); cam.position.copy(eye); cam.lookAt(look);
 }
-const checksX=()=>checks[at].p.x;
 const snapCam=()=>aim(1);
 function size(){
   const w=innerWidth,h=innerHeight; gl.setPixelRatio(Math.min(devicePixelRatio||1,2)); gl.setSize(w,h,false);
   cam.aspect=w/h; cam.fov=clamp(2*Math.atan(Math.tan(.42)/cam.aspect)*180/Math.PI,52,80); cam.updateProjectionMatrix();
 }
+const SUN=V(-9,26,8);
 function render(dt){
-  for(const s of movers)if(s.mesh){s.mesh.position.copy(s.c);s.mesh.quaternion.copy(s.q);if(s.roll)s.mesh.rotation.z=s.roll(clock)}
+  for(const s of movers)if(s.mesh){s.mesh.position.copy(s.c);s.mesh.quaternion.copy(s.q);if(s.roll)s.mesh.rotation.set(0,s.yaw,s.roll(clock))}
   for(const h of hammers)h.g.rotation.z=h.ang(clock);
   // tall obstacles fade out as the marble rolls through, so they are clear before the camera reaches them
   for(const h of passed){
-    const u=clamp((h.z-p.z+.3)/4.8,0,1), want=1-u*u*(3-2*u);
+    const far=prog-h.s, u=Math.abs(far)>12?+(far>0):clamp((ahead(h)+.3)/4.8,0,1), want=1-u*u*(3-2*u);
     h.o+=(want-h.o)*(1-Math.exp(-dt*14)); if(Math.abs(want-h.o)<.004)h.o=want;
     if(h.o===h.shown)continue; h.shown=h.o;
     for(const m of h.mats){m.opacity=h.o;m.transparent=h.o<1}
@@ -488,9 +594,9 @@ function render(dt){
   if(sp>.01&&(mode==='play'||mode==='won')){axis.set(dz/sp,0,-dx/sp);marble.quaternion.premultiply(dq.setFromAxisAngle(axis,sp*dt/RAD))}
   for(const c of coins)if(!c.got)c.o.rotation.y+=dt*2.6;
   if(bits.visible){bitP.forEach((b,i)=>{b.v.y-=9*dt;b.v.multiplyScalar(1-dt);b.p.addScaledVector(b.v,dt);eul.set(b.p.y*2+i,b.p.x*3,i);bits.setMatrixAt(i,mtx.makeRotationFromEuler(eul).setPosition(b.p))});bits.instanceMatrix.needsUpdate=true}
-  sun.target.position.set(p.x,low,p.z-6); sun.position.set(p.x-9,low+26,p.z+2);
+  sun.target.position.set(p.x-Math.sin(head)*6,low,p.z-Math.cos(head)*6); sun.position.copy(sun.target.position).add(SUN);
   gl.render(scene,cam);
-  $('time').textContent=time.toFixed(1); $('bar').style.width=clamp((-p.z-3)/total*100,0,100)+'%';
+  $('time').textContent=time.toFixed(1); $('bar').style.width=clamp((prog-3)/(goal.s-3)*100,0,100)+'%';
   $('bub').style.transform=`translate(${(-tilt.x*26).toFixed(1)}px,${(-tilt.y*26).toFixed(1)}px)`;
 }
 let last=0, acc=0;
@@ -499,14 +605,14 @@ function frame(now){
   if(mode==='steady'&&cal&&now-cal.from>3000){const d=cal.done;cal=null;d()}   // no readings arrived: carry on
   if(mode==='play'){ if(input!=='tilt'||!listening)handTilt(dt); for(acc+=dt;acc>=STEP&&mode==='play';acc-=STEP)step(STEP); }
   else if(mode==='won'){ // coast to a stop past the arch
-    tilt.x=tilt.y=0; clock+=dt; v.x*=1-2*dt; v.z*=1-1.6*dt; v.y=0; p.x+=v.x*dt; p.z=Math.max(p.z+v.z*dt,cur.z+.9); }
+    tilt.x=tilt.y=0; clock+=dt; v.x*=1-2*dt; v.z*=1-1.6*dt; v.y=0; p.addScaledVector(v,dt); const over=ahead(goal)-8.1; if(over>0){p.x+=Math.sin(goal.yaw)*over;p.z+=Math.cos(goal.yaw)*over} }
   if(mode==='play'||mode==='won')aim(1-Math.exp(-dt*7));
   render(dt); requestAnimationFrame(frame);
 }
 addEventListener('resize',size); size(); build(clamp(Math.round(+saved('marble-run-level'))||1,1,LEVELS.length)-1); marks(); reset(); snapCam();
-$('ct').textContent=level?title():'Marble sky run';
+$('ct').textContent=level?'Level '+(level+1):'Marble sky run';
 $('go').disabled=false; $('go').textContent='Start'; requestAnimationFrame(frame);
-window.marbleRun={marble,get passed(){return passed},p,v,tilt,step,get solids(){return solids},get route(){return route},get checks(){return checks},get coins(){return coins},clock:()=>clock,pickLevel,mode:()=>mode,info:()=>({time,falls,got,at}),surfY:()=>low,setSpeed:i=>{speed=i}};
+window.marbleRun={marble,get passed(){return passed},p,v,tilt,step,get solids(){return solids},get trail(){return trail},get path(){return path},get goal(){return goal},prog:()=>prog,head:()=>head,courseAt,get checks(){return checks},get coins(){return coins},clock:()=>clock,pickLevel,mode:()=>mode,info:()=>({time,falls,got,at}),surfY:()=>low,setSpeed:i=>{speed=i}};
 }
 }
 </script></body></html>
