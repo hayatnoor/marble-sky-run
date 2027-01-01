@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Marble sky run</title>
-<meta name="claude:search" content="A 3D rolling-ball obstacle course played by tilting a phone. A chase camera sits above and behind a glass marble as it rolls along a floating track in the sky, past sliding blocks, jumps, spinning bars, stompers and swinging hammers to a finish arch. Twenty levels, ten straight and ten winding with banked turns, get steadily harder, with coins, best times, five speeds and a choice of marble styles. Up to four friends can race online from a shared link. Dragging or arrow keys work without a tilt sensor. Similar to Going Balls; also called a marble run or ball balance game.">
+<meta name="claude:search" content="A 3D rolling-ball obstacle course played by tilting a phone. A chase camera sits above and behind a glass marble as it rolls along a floating track in the sky, past sliding blocks, jumps, spinning bars, stompers and swinging hammers to a finish arch. Thirty levels, ten straight, ten winding and ten with bouncy bumpers, get steadily harder, with coins, best times, five speeds and a choice of marble styles. Up to four friends can race online from a shared link. Dragging or arrow keys work without a tilt sensor. Similar to Going Balls; also called a marble run or ball balance game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -99,7 +99,7 @@ h1,#shop h2,#lvls h2,#race h2{margin:0 0 6px;font-size:32px;line-height:1.05;fon
 <ul id="rlist"></ul><div class="row" id="rset"><select id="rlevel" aria-label="Level"></select><select id="rspeed" aria-label="Speed"></select></div><p id="rinfo"></p>
 <button id="rstart" class="main">Start race</button></div>
 <button id="rback">Back</button></div>
-<div id="lvls" role="dialog" aria-label="Choose a level" hidden><h2>Choose a level</h2><p>Straight courses</p><div class="grid" id="levels"></div><p>Winding courses</p><div class="grid" id="levels2"></div><button id="back">Back</button></div>
+<div id="lvls" role="dialog" aria-label="Choose a level" hidden><h2>Choose a level</h2><p>Straight courses</p><div class="grid" id="levels"></div><p>Winding courses</p><div class="grid" id="levels2"></div><p>Bouncy courses</p><div class="grid" id="levels3"></div><button id="back">Back</button></div>
 <div id="shop" role="dialog" aria-label="Choose a marble" hidden><h2>Choose a marble</h2><div id="styles"></div><button id="done">Done</button></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script>
@@ -220,6 +220,7 @@ const mat=(c,o={})=>new THREE.MeshLambertMaterial({...o,color:lin(c),emissive:li
 const tiles=(a,b)=>paint(128,128,k=>{k.fillStyle=a;k.fillRect(0,0,128,128);k.fillStyle=b;k.fillRect(0,0,64,64);k.fillRect(64,64,64,64)});
 const stripes=paint(128,128,k=>{k.fillStyle='#fff';k.fillRect(0,0,128,128);k.fillStyle='#e0263c';for(let i=-1;i<3;i++){k.beginPath();k.moveTo(i*64,0);k.lineTo(i*64+32,0);k.lineTo(i*64+96,128);k.lineTo(i*64+64,128);k.fill()}});
 const M={ sun:[mat('#fff',{map:tiles('#ffd257','#ffc02e')}),mat('#ee7a1b')], sea:[mat('#fff',{map:tiles('#d3f2ea','#aee3d8')}),mat('#0d9aa0')], pink:[mat('#fff',{map:tiles('#ffb3bd','#ff98a7')}),mat('#cf2f55')],
+  ice:[mat('#fff',{map:tiles('#d9f4ff','#8fd6fb')}),mat('#1b78c9')], bump:mat('#ff3d8b',{emissive:'#5a0f30'}), cap:mat('#ffffff'), glove:mat('#e0263c',{emissive:'#3d0610'}), coil:mat('#9fb2c8'),
   rail:mat('#ffffff'), haz:mat('#fff',{map:stripes}), post:mat('#2b3f63'), gold:mat('#ffc928',{emissive:'#7a4d00'}), goal:mat('#fff',{map:tiles('#ffffff','#16314f')}) };
 
 // box whose texture keeps the same scale on every face (one tile is 2 units)
@@ -233,7 +234,7 @@ function boxMesh(w,h,l,m){
 // Pieces are written as if the track always ran straight along -z. F is the frame they are placed in:
 // where the current straight begins, which way it heads, and how far along the course that is.
 // solids: things the marble can touch. move(t) returns a new centre (and optional spin) for moving ones.
-let solids=[], movers=[], checks=[], coins=[], pads=[], route=[], trail=[], path=[], hammers=[], passed=[], goal=null;
+let solids=[], movers=[], checks=[], coins=[], pads=[], route=[], trail=[], path=[], hammers=[], passed=[], bouncy=[], slide=null, goal=null;
 let F={x:0,z:0,yaw:0,s:0};
 const cur=V();     // front edge of the course so far, inside F
 const UP=V(0,1,0), W=(q,f=F)=>{const c=Math.cos(f.yaw),n=Math.sin(f.yaw);return V(f.x+q.x*c+q.z*n,q.y,f.z-q.x*n+q.z*c)};
@@ -246,6 +247,14 @@ function solid(c,h,m,o={}){
   if(s.mesh){s.mesh.position.copy(s.c);s.mesh.quaternion.copy(s.q)}
   solids.push(s); if(s.move)movers.push(s); return s;
 }
+// Bouncy things throw the marble away at the given speed. round: 'ball' or 'post' (an upright cylinder) of radius r
+function bouncer(c,o){
+  const g=new THREE.Group(), h=o.h||V(o.r,o.round==='ball'?o.r:.6,o.r), m=(geo,mt,y=0)=>{const q=new THREE.Mesh(geo,mt);q.position.y=y;q.castShadow=q.receiveShadow=true;g.add(q)};
+  if(o.round==='post'){ m(new THREE.CylinderGeometry(o.r*.72,o.r*.82,1.1,24),M.cap,-.05); m(new THREE.TorusGeometry(o.r*.8,.2,10,28).rotateX(Math.PI/2),M.bump,0); m(new THREE.SphereGeometry(o.r*.86,24,8,0,Math.PI*2,0,Math.PI/2).scale(1,.45,1),M.bump,.5) }
+  else if(o.round==='ball')m(new THREE.SphereGeometry(o.r,28,18),BALLOONS[o.skin||0][0]);
+  else{ m(new THREE.SphereGeometry(1,22,14).scale(h.x,h.y*1.1,h.z*1.08),M.glove); }
+  world.add(g); const s=solid(c,h,null,o); s.mesh=g; g.position.copy(s.c); g.quaternion.copy(s.q); s.squash=0; bouncy.push(s); return s;
+}
 // a stretch of track from the current edge
 function road(len,{w=7,drop=0,skin='sun',rail=false,dx=0}={}){
   cur.x+=dx; mark(); const a=-Math.atan2(drop,len), L=Math.hypot(len,drop), n=V(0,Math.cos(a),Math.sin(a));
@@ -257,7 +266,7 @@ function road(len,{w=7,drop=0,skin='sun',rail=false,dx=0}={}){
 const flush=()=>{for(const [x,z] of route){const w=W(V(x,0,z));trail.push({s:F.s-z,x:w.x,z:w.z})}route=[]};
 // A smooth turn. deg > 0 turns right. The surface is one exact shape, so there are no seams to bump over.
 // bank raises the outer edge; rail is 'outer', 'both' or nothing; blocks and sliders are places along the turn, 0 to 1.
-function arc(deg,{R=12,w=6,drop=0,skin='sea',rail='',bank=0,coins:nc=3,blocks=[],sliders=[],sp=1.1}={}){
+function arc(deg,{R=12,w=6,drop=0,skin='sea',rail='',bank=0,coins:nc=3,blocks=[],sliders=[],bumps=[],kick=6,sp=1.1}={}){
   flush(); const f=F, sg=Math.sign(deg), th=Math.abs(deg)*Math.PI/180, cx=cur.x+sg*R, cz=cur.z, y0=cur.y, x0=cur.x;
   const ease=u=>{u=clamp(u,0,1);return u*u*(3-2*u)}, e=Math.min(.5,th/2), lift=a=>ease(a/e)*ease((th-a)/e);
   const top=(p,a)=>y0-drop*a/th+bank*(p-R)*lift(a), P=(a,l,up=0)=>V(cx-sg*(R+l)*Math.cos(a),top(R+l,a)+up,cz-(R+l)*Math.sin(a));
@@ -281,9 +290,10 @@ function arc(deg,{R=12,w=6,drop=0,skin='sea',rail='',bank=0,coins:nc=3,blocks=[]
   const sAt=a=>f.s-cz+R*a;
   for(let i=0,n=Math.ceil(th/.07);i<=n;i++){const a=th*i/n,q=W(P(a,0),f);path.push({s:sAt(a),x:q.x,y:q.y,z:q.z,yaw:f.yaw-sg*a})}
   const ways=[];
-  for(let i=0;i<nc;i++){const a=th*(i+.5)/nc;if([...blocks,...sliders].some(b=>Math.abs(b*th-a)*R<1.6))continue;const q=P(a,0);coin(q.x,q.y,q.z)}
+  for(let i=0;i<nc;i++){const a=th*(i+.5)/nc;if([...blocks,...sliders,...bumps].some(b=>Math.abs(b*th-a)*R<1.6))continue;const q=P(a,0);coin(q.x,q.y,q.z)}
   blocks.forEach((b,i)=>{const k=i%2?1:-1,bw=w*.46,a=th*b,q=P(a,k*(w-bw)/2,.6);solid(q,V(bw/2,.75,.55),M.haz,{turn:-sg*a,s:sAt(a)});const o=P(a,-k*w*.25);coin(o.x,o.y,o.z);ways.push([a,-k*w*.25])});
   sliders.forEach((b,i)=>{const a=th*b,sl=w*.36;solid(P(a,0,.7),V(w*.17,.75,.6),M.haz,{turn:-sg*a,s:sAt(a),dodge:true,wide:w,move:t=>P(a,sl*Math.sin(t*(sp+i*.13)+i*2.1),.7)})});
+  bumps.forEach((b,i)=>{const k=i%2?1:-1,a=th*b,q=P(a,k*w*.21,.6);bouncer(q,{round:'post',r:.6,bounce:kick,s:sAt(a)});const o=P(a,-k*w*.28);coin(o.x,o.y,o.z);ways.push([a,-k*w*.28])});
   for(let a=.15;a<th;a+=.15)if(!ways.some(q=>Math.abs(q[0]-a)*R<2.6))ways.push([a,0]);
   for(const [a,l] of ways.sort((p,q)=>p[0]-q[0])){const q=W(P(a,l),f);trail.push({s:sAt(a),x:q.x,z:q.z})}
   const end=W(P(th,0),f); F={x:end.x,z:end.z,yaw:f.yaw-sg*th,s:sAt(th)}; cur.set(0,y0-drop,0);
@@ -349,6 +359,47 @@ const PIECES={
   zigzag({turns=[1,1,-1,-1],dx=2.2,w=4}={}){ flag(road(5,{w:5,skin:'pink'})); for(const t of turns){const r=road(6,{w,skin:'pink',dx:t*dx});coin(r.x,r.y,r.z-3)} },
   // one or more turns in a row; each entry in turns is an angle, positive to the right
   curve({turns=[90],w=6,cp=true,skin='sea',...o}={}){ if(cp)flag(road(5,{w:Math.max(w,5),skin})); for(const t of turns)arc(t,{w,skin,...o}) },
+  // pinball posts. rows lists where they stand across the track; move makes them slide
+  bumpers({rows=[[-1.5],[1.5]],gap=6.5,w=7,kick=6,r=.75,move=0,sp=1}={}){
+    flag(road(6,{w:Math.min(w,7),skin:'pink'})); const q=road(rows.length*gap+5,{w,skin:'pink'}), way=[]; let last=q.x;
+    rows.forEach((xs,i)=>{ const z=q.z-5-i*gap;
+      for(const x of xs){const c=V(q.x+x,q.y+.6,z);bouncer(c,{round:'post',r,bounce:kick,...(move?{dodge:true,wide:w,move:t=>({x:c.x+move*Math.sin(t*(sp+i*.12)+i*2.1),y:c.y,z})}:{})})}
+      // the widest way through, for coins
+      const e=[-w/2-r+.3,...xs,w/2+r-.3], ways=e.slice(1).map((b,j)=>({g:b-e[j],x:q.x+(b+e[j])/2})).sort((a,b)=>b.g-a.g||Math.abs(a.x-last)-Math.abs(b.x-last));
+      last=move?q.x:ways[0].x; coin(last,q.y,move?z-gap/2:z); if(!move)way.push([last,z]) });
+    route.splice(-2,2,...way,[q.x,cur.z+.8]); },
+  // big balls that hop back and forth across the track
+  hoppers({n=2,sp=.9,amp=2.3,r=.95,kick=6.5}={}){
+    flag(road(6,{skin:'sun'})); const q=road(n*8.5+2,{skin:'sun'});
+    for(let i=0;i<n;i++){const z=q.z-5.5-i*8.5;bouncer(V(q.x,q.y+r,z),{round:'ball',r,skin:i%3,bounce:kick,dodge:true,hop:true,move:t=>{const u=t*(sp+i*.1)+i*2.2;return{x:q.x+amp*Math.sin(u),y:q.y+r+1.1*Math.abs(Math.sin(u*2.5)),z}}});coin(q.x,q.y,z-4.2)} },
+  // spring gloves that punch in from the side; reach is how far past the middle they get
+  gloves({n=2,sp=.36,reach=.5,kick=8,both=false}={}){
+    flag(road(6,{skin:'sea'})); const q=road(n*7+3,{skin:'sea'}), way=[];
+    for(let i=0;i<n;i++){ const d=i%2?1:-1, z=q.z-5.5-i*7, rest=4.9, hx=.75;
+      // draw back a little, punch, hold, then wind back in
+      const ease=u=>u*u*(3-2*u), out=t=>{const u=(t*sp+i*.37)%1;return u<.1?-.35*ease(u/.1):u<.2?-.35+1.35*ease((u-.1)/.1):u<.34?1:u<.7?1-ease((u-.34)/.36):0};
+      const X=t=>d*(rest-(rest+reach-hx)*out(t)), s=bouncer(V(q.x+d*rest,q.y+.65,z),{h:V(hx,.6,.75),bounce:kick,punch:true,move:t=>({x:q.x+X(t),y:q.y+.65,z})});
+      post(.8,1.9,1.5,q.x+d*6.5,q.y+.35,z); s.coil=post(1,.22,.22,0,0,0,M.coil); s.anchor=W(V(q.x+d*6.1,q.y+.65,z));
+      const x=q.x-d*(reach+4)/2; coin(x,q.y,z); way.push([x,z]) }
+    route.splice(-2,2,...way,[q.x,cur.z+.8]); },
+  // The track takes a long way round to the right. A thin, slippery slide on the left goes straight there.
+  shortcut({R=11,w=4.6,drop=2.6,out=[],mid=[],back=[],sw=1.2}={}){
+    const o={R,w,drop,rail:'outer',coins:3}, run=l=>{for(const [k,v] of l)PIECES[k](v)}, side=4.65;
+    flag(road(9)); const f0=F, x0=cur.x, y0=cur.y, z0=cur.z, sA=f0.s-z0;
+    const local=q=>{const dx=q.x-f0.x,dz=q.z-f0.z,c=Math.cos(f0.yaw),n=Math.sin(f0.yaw);return V(dx*c-dz*n,q.y,dx*n+dz*c)};
+    solid(V(x0-side,y0-.5,z0+4.5),V(1.15,.5,4.5),M.ice); for(const d of [-1,1])post(.16,2.6,.16,x0-side+d*1.05,y0+1.3,z0+.3,M.ice[1]); post(2.5,.5,.16,x0-side,y0+2.7,z0+.3,M.ice[1]);
+    const arrow=new THREE.Mesh(new THREE.PlaneGeometry(1.9,3.6),new THREE.MeshBasicMaterial({map:chev}));arrow.rotation.order='YXZ';arrow.rotation.y=F.yaw;arrow.rotation.x=-Math.PI/2;arrow.position.copy(W(V(x0-side,y0+.02,z0+2.6)));world.add(arrow);
+    arc(90,o); run(out); arc(-90,o); run(mid); arc(-90,o); run(back);
+    const fill=local(W(cur)).x-x0-R; if(fill>.1)road(fill,{w}); arc(90,o);
+    // where the two meet again
+    const e=local(W(cur)), sB=F.s-cur.z, y1=cur.y, r=road(18); flag(r,3);
+    solid(V(r.x-side,y1-.5,r.z-9),V(1.15,.5,9),M.ice); solid(V(r.x-side-1.3,y1+.4,r.z-9),V(.15,.9,9),M.rail); solid(V(r.x-side,y1+.4,r.z-18.1),V(1.3,.9,.15),M.rail); route.pop();route.pop();route.push([r.x,r.z-6],[r.x,r.z-17]); flush();
+    // now the slide itself, laid from the first platform to the second
+    const keep=[F,cur.clone(),path,trail,solids.length], D=z0-e.z, A=32, Rs=15, bend=4*Rs*Math.sin(A*Math.PI/180), turn=4*Rs*A*Math.PI/180, r1=(D-bend)*.35, r2=(D-bend)*.65, per=(y0-y1)/(1.5*r1+turn+.8*r2);
+    F={...f0}; cur.set(x0-side,y0,z0); path=[]; trail=[]; const p={w:sw,skin:'ice'};
+    road(r1,{...p,drop:1.5*per*r1}); for(const t of [-A,A,A,-A])arc(t,{...p,R:Rs,drop:per*turn/4,coins:0}); road(r2,{...p,drop:.8*per*r2}); flush();
+    const a=path[0].s, b=path[path.length-1].s; slide={path:path.map(q=>({...q,s:sA+(q.s-a)/(b-a)*(sB-sA)})),sA,sB,k:(sB-sA)/(b-a)}; for(const s of solids.slice(keep[4]))s.slide=true;
+    F=keep[0]; cur.copy(keep[1]); path=keep[2]; trail=keep[3]; },
   finish(){
     road(11,{w:6,skin:'sea',drop:3,rail:true}); const r=road(17,{w:8,skin:'sea',rail:true});
     const END=r.z-8; goal={p:W(V(r.x,r.y,END)),yaw:F.yaw,s:F.s-END}; solid(V(r.x,r.y+.6,r.z-17.2),V(4.3,.9,.2),M.goal);
@@ -380,6 +431,17 @@ const LEVELS=[
  {name:'Serpent',sky:6,tip:'Tight, thin and always turning.',run:[['curve',{turns:[80,-80,80,-80,60],R:10,w:3.6}],['stompers',{n:3,sp:1.5}],['curve',{turns:[-120],R:12,w:4.6,blocks:[.2,.45,.7],skin:'pink'}],['ferry',{n:2,sp:.95,amp:2.2}],['curve',{turns:[90,-90],R:10,w:3.2}],['hammers',{n:3,sp:1.75,w:4.6}]]},
  {name:'Whiplash',sky:4,tip:'Fast hazards between sharp corners.',run:[['doors',{n:2,sp:1,gap:2.4}],['curve',{turns:[90,-90,90],R:8,w:3.4}],['sliders',{n:4,sp:1.6,amp:2.3}],['curve',{turns:[-150],R:11,w:4.4,sliders:[.25,.5,.75],sp:1.35,skin:'pink'}],['jump',{gap:5.7}],['curve',{turns:[-60,60,-60],R:9,w:3}],['spinner',{sp:1.1,arms:2}],['stompers',{n:3,sp:1.65}]]},
  {name:'The grand tour',sky:3,tip:'Every trick on one long, winding road. Good luck.',run:[['curve',{turns:[70,-70,-70,70],R:9,w:3.2}],['hammers',{n:4,sp:1.85,w:4.5}],['curve',{turns:[180],R:12,w:4.2,drop:3,sliders:[.25,.5,.75],sp:1.4}],['narrow',{len:22,w:1.8}],['doors',{n:3,sp:1.1,gap:2.2}],['curve',{turns:[-170],R:11,w:3,drop:2,skin:'pink',coins:6}],['jump',{gap:6}],['ferry',{n:3,sp:1.05,amp:2.3}],['curve',{turns:[-90],R:10,w:4,blocks:[.3,.65]}],['stompers',{n:4,sp:1.75}],['curve',{turns:[60,-60,60,-60],R:8,w:2.8}],['spinner',{sp:1.2,arms:2}]]},
+ // bouncy courses
+ {name:'Bumper alley',sky:7,tip:'Pink bumpers throw you back. Steer around them.',run:[['bumpers',{rows:[[-1.7],[1.7]],kick:4.5,gap:8}],['curve',{turns:[50],R:15,w:6,rail:'outer'}],['bumpers',{rows:[[1.8],[-1.8],[1.8]],kick:5,gap:7.5}]]},
+ {name:'Beach party',sky:0,tip:'The big balls hop from side to side. Slip past behind them.',run:[['hoppers',{n:2,sp:.75,kick:5.5}],['curve',{turns:[-60,60],R:13,w:5.4,rail:'outer'}],['narrow',{len:13,w:3}],['hoppers',{n:2,sp:.9,kick:6}],['bumpers',{rows:[[-1.6],[1.6]],kick:5.5}]]},
+ {name:'Pinball',sky:7,tip:'Bumpers everywhere. One bad bounce leads to another.',run:[['bumpers',{rows:[[-2.3,2.3],[0],[-2.3,2.3],[0]],w:8,kick:5.5}],['curve',{turns:[80],R:13,w:5.6,bumps:[.5],kick:5.5}],['jump',{gap:4.5}],['bumpers',{rows:[[-1.2],[1.2],[-1.2],[1.2]],gap:6,kick:6}]]},
+ {name:'Boxing ring',sky:2,tip:'Gloves pull back just before they punch. Hug the far side.',run:[['gloves',{n:2,sp:.3,reach:0,kick:6.5}],['curve',{turns:[-70,70],R:12,w:5,skin:'pink'}],['gloves',{n:3,sp:.34,reach:.5,kick:7}],['spinner',{sp:.8}],['hoppers',{n:2,sp:.95}]]},
+ {name:'Bumper bends',sky:5,tip:'Bumpers on the bends, and they want you off the edge.',run:[['curve',{turns:[120],R:13,w:5.6,bumps:[.25,.55,.85],kick:5.5}],['bumpers',{rows:[[0],[0]],move:2,sp:.9,kick:6}],['curve',{turns:[-90,90],R:12,w:5.2,bumps:[.5],skin:'pink'}],['gloves',{n:2,sp:.36,reach:.6}],['ferry',{sp:.85}]]},
+ {name:'Slippery shortcut',sky:4,tip:'See the blue slide on the left? It skips half the course, if you can stay on it. Or take the long way round.',run:[['bumpers',{rows:[[1.5],[-1.5]],kick:6}],['shortcut',{out:[['hoppers',{n:3,sp:.95}]],mid:[['bumpers',{rows:[[-1.4],[1.4],[-1.4]],kick:6}]],back:[['gloves',{n:2,sp:.36,reach:.5}]]}],['slalom',{n:3,w:3.6,gap:7}]]},
+ {name:'Ricochet',sky:6,tip:'The bumpers will not stand still.',run:[['bumpers',{rows:[[0],[0],[0]],move:2.2,sp:1.1,kick:6.5}],['curve',{turns:[-100],R:11,w:5,bumps:[.3,.7],kick:6.5}],['gloves',{n:4,sp:.4,reach:.9}],['jump',{gap:5.4}],['curve',{turns:[60,-60],R:10,w:4}],['hoppers',{n:3,sp:1.15,kick:7}]]},
+ {name:'Stampede',sky:1,tip:'Hoppers, stompers and hammers. Keep your nerve.',run:[['hoppers',{n:4,sp:1.2,kick:7}],['stompers',{n:3,sp:1.55}],['curve',{turns:[170],R:11,w:5,drop:2,bumps:[.2,.45,.7],kick:6.5}],['hammers',{n:3,sp:1.7,w:4.8}],['bumpers',{rows:[[-1.9,1.9],[0],[-1.9,1.9],[0],[-1.9,1.9]],gap:5.5,kick:7}],['ferry',{n:2,sp:.95,amp:2.2}]]},
+ {name:'Knockout',sky:8,tip:'The gloves are faster and reach further.',run:[['gloves',{n:5,sp:.46,reach:1.2,kick:9}],['curve',{turns:[-80,80,-80],R:9,w:4}],['bumpers',{rows:[[0],[0],[0],[0]],move:2.3,sp:1.3,kick:7.5}],['narrow',{len:20,w:1.9}],['hoppers',{n:4,sp:1.35,kick:7.5}],['jump',{gap:5.8}],['curve',{turns:[150],R:11,w:4.8,bumps:[.2,.4,.6,.8],kick:7,skin:'pink'}],['doors',{n:2,sp:1.1,gap:2.3}]]},
+ {name:'Bounce house',sky:8,tip:'The bounciest, longest run of all. Good luck.',run:[['bumpers',{rows:[[-1.9,1.9],[0],[-1.9,1.9],[0],[-1.9,1.9],[0]],gap:5.6,kick:8}],['curve',{turns:[90,-90],R:11,w:5.2,bumps:[.5],kick:7}],['gloves',{n:5,sp:.5,reach:1.3,kick:9.5}],['hammers',{n:4,sp:1.9,w:4.5}],['curve',{turns:[-130],R:13,w:5,drop:3,bumps:[.2,.45,.7],kick:7.5,skin:'pink'}],['hoppers',{n:5,sp:1.45,kick:8}],['ferry',{n:3,sp:1.05,amp:2.3}],['bumpers',{rows:[[0],[0],[0],[0],[0]],move:2.4,sp:1.4,kick:8}],['jump',{gap:6}],['curve',{turns:[70,-60,70],R:8,w:2.9}],['stompers',{n:3,sp:1.75}],['spinner',{sp:1.2,arms:2}]]},
 ];
 // sky top, upper, horizon, bottom; cloud colour; warm bounce light; light strength
 const SKIES=[
@@ -390,21 +452,25 @@ const SKIES=[
  {c:['#1d8f9e','#8fe0dc','#e4fbf7','#a9d4ee'],cloud:'#ffffff',warm:'#d9f0ff',k:1},
  {c:['#5b8fe0','#a9c8f5','#ffd3dc','#ffb7a8'],cloud:'#fff3f6',warm:'#ffd0d4',k:1},
  {c:['#0b4a5e','#1f8a7d','#8fd6a4','#f3e08c'],cloud:'#d6f2df',warm:'#e6f0b0',k:.97},
+ {c:['#3f6fe0','#9fa8ff','#ffd0ec','#fff0b8'],cloud:'#ffeaf7',warm:'#ffd6ec',k:1},
+ {c:['#1a0b3b','#5a1f86','#d1459a','#ff9a6b'],cloud:'#c58ae0',warm:'#ffb0d8',k:.92},
 ];
 let chev=paint(128,128,k=>{k.fillStyle='#16314f';k.fillRect(0,0,128,128);k.fillStyle='#7cf5ff';for(const y of [0,64]){k.beginPath();k.moveTo(8,y+56);k.lineTo(64,y+8);k.lineTo(120,y+56);k.lineTo(120,y+36);k.lineTo(64,y-12);k.lineTo(8,y+36);k.fill()}});
 const coinGeo=new THREE.CylinderGeometry(.42,.42,.12,20); coinGeo.rotateX(Math.PI/2);
 const G_={grass:mat('#58b947'),rock:mat('#a8694a'),leaf:mat('#2f8f4a'),wood:mat('#7a4a2b')};
 const BALLOONS=[['#e0263c','#fff'],['#ffc02e','#0d9aa0'],['#fff','#cf2f55']].map(([a,b])=>[mat('#fff',{map:paint(256,8,k=>{for(let j=0;j<8;j++){k.fillStyle=j%2?a:b;k.fillRect(j*32,0,32,8)}})}),mat(a)]);
 let level=0;
+const course=()=>path;
 // position and heading at a distance along the course; carries on straight beyond either end
-function courseAt(s){
+let onSlide=false;     // on the shortcut, progress and heading follow the slide instead of the main track
+function courseAt(s,path=onSlide?slide.path:course()){
   let i=1; while(i<path.length-1&&path[i].s<s)i++; const a=path[i-1], b=path[i], k=b.s>a.s?(s-a.s)/(b.s-a.s):1;
   if(k<0||k>1){const e=k<0?a:b,d=s-e.s;return{x:e.x-Math.sin(e.yaw)*d,y:e.y,z:e.z-Math.cos(e.yaw)*d,yaw:e.yaw}}
   return{x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,z:a.z+(b.z-a.z)*k,yaw:a.yaw+(b.yaw-a.yaw)*k};
 }
 function build(n){
   level=n; for(const h of passed)h.mats.forEach(m=>m.dispose()); world.traverse(o=>{if(o.geometry&&o.geometry!==coinGeo)o.geometry.dispose()}); scene.remove(world); world=new THREE.Group(); scene.add(world);
-  solids=[];movers=[];checks=[];coins=[];pads=[];route=[];trail=[];path=[];hammers=[];passed=[]; cur.set(0,0,0); F={x:0,z:0,yaw:0,s:0};
+  solids=[];movers=[];checks=[];coins=[];pads=[];route=[];trail=[];path=[];hammers=[];passed=[];bouncy=[];slide=null;onSlide=false; cur.set(0,0,0); F={x:0,z:0,yaw:0,s:0};
   for(const [name,o] of [['start'],...LEVELS[n].run,['finish']]){PIECES[name](o);flush()}
   for(const p of pads){const o=new THREE.Mesh(new THREE.PlaneGeometry(p.w,p.l),new THREE.MeshBasicMaterial({map:chev}));o.rotation.order='YXZ';o.rotation.y=p.yaw;o.rotation.x=-Math.PI/2;o.position.copy(p.p);o.position.y+=.02;world.add(o)}
   for(const c of coins){c.o=new THREE.Mesh(coinGeo,M.gold);c.o.castShadow=true;c.o.position.copy(c.p);world.add(c.o)}
@@ -422,7 +488,7 @@ function build(n){
   let seed=7+n*31; const R=(a,b)=>{seed=(seed*16807)%2147483647;return a+(b-a)*seed/2147483647}, far=path[path.length-1].s;
   // a spot beside the track, dir across from a point on the course; clear() keeps scenery off other parts of a winding course
   const beside=(s,off)=>{const a=courseAt(s);return{x:a.x+Math.cos(a.yaw)*off,y:a.y,z:a.z-Math.sin(a.yaw)*off}};
-  const clear=(q,gap,above=1e9)=>path.every(t=>Math.hypot(t.x-q.x,t.z-q.z)>gap||t.y-q.y>above);
+  const all=slide?path.concat(slide.path):path, clear=(q,gap,above=1e9)=>all.every(t=>Math.hypot(t.x-q.x,t.z-q.z)>gap||t.y-q.y>above);
   const puffs=[], m=new THREE.Matrix4(), q=new THREE.Quaternion();
   for(let i=0;i<far/5.7;i++){const at=R(-25,far+70),s=R(1,2.4),b=beside(at,i%3?R(12,55)*(i%2?1:-1):R(-14,14)),{x,z}=b,y=b.y-R(i%3?6:15,24); if(!clear({x,y,z},10,8))continue;
     for(let j=0;j<5;j++)puffs.push(m.clone().compose(V(x+(j-2)*s*1.25,y+R(0,.6)*s,z+R(-1,1)*s),q,V(1,.72,1).multiplyScalar(s*(1.55-.38*Math.abs(j-2)))))}
@@ -483,12 +549,12 @@ const STEP=1/240, GRAV=20;
 // marble speed settings 1 to 5: how hard tilt pulls, and top rolling speed
 const SPEEDS=[{pull:15,max:6},{pull:20,max:8},{pull:27,max:10.5},{pull:36,max:13.5},{pull:48,max:17}];
 const p=V(), v=V(), surf=V(), a=V(), n=V(), vs=V(), prev=V();
-let clock=0, time=0, moved=false, grounded=0, boost=0, hold=0, low=0, at=0, got=0, falls=0;
+let clock=0, time=0, moved=false, grounded=0, boost=0, dazed=0, hold=0, low=0, at=0, got=0, falls=0;
 let race=null;          // the online race being played, or null when playing alone
 let prog=0, head=0;    // how far along the course the marble is, and the heading that steering and camera use
 // nearest point on the course, looking only near the last one so that neighbouring turns are not confused
 function track(){
-  let best=1e9, s=prog;
+  let best=1e9, s=prog; const path=onSlide?slide.path:course();
   for(let i=1;i<path.length;i++){const a=path[i-1],b=path[i]; if(b.s<prog-6)continue; if(a.s>prog+12)break;
     const dx=b.x-a.x,dz=b.z-a.z,l=dx*dx+dz*dz,k=l?clamp(((p.x-a.x)*dx+(p.z-a.z)*dz)/l,0,1):0,d=(a.x+dx*k-p.x)**2+(a.z+dz*k-p.z)**2;
     if(d<best){best=d;s=a.s+(b.s-a.s)*k}}
@@ -502,7 +568,7 @@ function moveAll(dt){
     if(m.a!==undefined){s.q.setFromAxisAngle(V(0,1,0),m.a);s.qi.copy(s.q).invert()}
   }
 }
-function spawn(){p.copy(checks[at].p);p.y+=1.2;v.set(0,0,0);surf.set(0,0,0);low=checks[at].p.y;boost=0;hold=.5;prog=checks[at].s;head=checks[at].yaw;if(race&&!at)p.x+=(race.slot-1.5)*1.3}   // racers line up side by side
+function spawn(){p.copy(checks[at].p);p.y+=1.2;v.set(0,0,0);surf.set(0,0,0);low=checks[at].p.y;boost=dazed=0;onSlide=false;hold=.5;prog=checks[at].s;head=checks[at].yaw;if(race&&!at)p.x+=(race.slot-1.5)*1.3}   // racers line up side by side
 function reset(){
   clock=time=0;moved=false;at=0;got=0;falls=0;bits.visible=false;
   for(const c of coins){if(c.o.material!==M.gold)c.o.material.dispose();c.got=false;c.fade=0;c.o.visible=true;c.o.material=M.gold;c.o.position.copy(c.p);c.o.scale.setScalar(1)}
@@ -514,8 +580,13 @@ function touch(s){
   vs.copy(s.v); if(s.w){vs.x+=s.w*(p.z-s.c.z);vs.z-=s.w*(p.x-s.c.x)}
   const into=(v.x-vs.x)*n.x+(v.y-vs.y)*n.y+(v.z-vs.z)*n.z;
   if(s.stomp&&n.y<-.5&&grounded>0){falls++;spawn();toast('Squashed');return true}
+  if(s.bounce){   // thrown away across the track with a little hop, and hard to steer for a moment
+    if(s.round==='ball'&&Math.hypot(n.x,n.z)>.2){n.y=0;n.normalize()}
+    dazed=.55;
+    const hit=vs.dot(n), have=v.dot(n), want=clamp(Math.max(s.bounce,hit),0,12); if(have<want)v.addScaledVector(n,want-have); if(n.y<.6)v.y=Math.max(v.y,1.5);
+    if(!s.squash)try{navigator.vibrate?.(20)}catch{} s.squash=1; return }
   if(into<0)v.addScaledVector(n,-into*(into<-2?1.3:1));
-  if(n.y>.6){grounded=.08;surf.copy(vs);low=p.y}
+  if(n.y>.6){grounded=.08;surf.copy(vs);low=p.y; if(slide&&!!s.slide!==onSlide){onSlide=!!s.slide;prog=onSlide?clamp(prog,slide.sA,slide.sB):s.s>(slide.sA+slide.sB)/2?slide.sB:slide.sA}}
 }
 // contact with a turn: works in polar coordinates around its centre. Sets n and moves the marble out.
 function touchArc(s){
@@ -533,28 +604,29 @@ function touchArc(s){
   n.set(lx*s.cs+lz*s.sn,ly,-lx*s.sn+lz*s.cs); p.addScaledVector(n,RAD-d); return true;
 }
 function step(dt){
-  clock+=dt; moveAll(dt); if(hold>0)hold-=dt;
-  track(); head+=(courseAt(prog+1.5).yaw-head)*(1-Math.exp(-dt*9));
-  const S=SPEEDS[speed-1], grip=grounded>0?1:.4, fx=-Math.sin(head), fz=-Math.cos(head), rx=-fz, rz=fx;   // forward and right
+  clock+=dt; moveAll(dt); if(hold>0)hold-=dt; if(dazed>0)dazed-=dt;
+  track(); head+=(courseAt(prog+1.5*(onSlide?slide.k:1)).yaw-head)*(1-Math.exp(-dt*9));
+  const S=SPEEDS[speed-1], grip=(grounded>0?1:.4)*(dazed>0?.45:1), fx=-Math.sin(head), fz=-Math.cos(head), rx=-fz, rz=fx;   // forward and right
   // tilt and rolling drag work along and across the track, and drag is relative to whatever the marble is standing on
   let f=0, c=0;
   if(hold<=0){c=tilt.x*S.pull*1.25*grip; f=-(boost>0?0:tilt.y)*S.pull*grip}   // no braking or pushing during a boost, so the jump always clears
-  if(grounded>0){const ux=v.x-surf.x,uz=v.z-surf.z; c-=(ux*rx+uz*rz)*1.9; if(boost<=0)f-=(ux*fx+uz*fz)*.8}
+  if(grounded>0){const ux=v.x-surf.x,uz=v.z-surf.z; c-=(ux*rx+uz*rz)*(onSlide?.5:dazed>0?.5:1.9); if(onSlide)f=Math.max(f*.3,0)+8; if(boost<=0)f-=(ux*fx+uz*fz)*(onSlide?.35:.8)}   // the slide is slippery, pulls the marble along and cannot be braked on
   v.x+=(f*fx+c*rx)*dt; v.z+=(f*fz+c*rz)*dt;
-  if(boost>0)boost-=dt; else{const h=Math.hypot(v.x,v.z); if(h>S.max){const k=1-(h-S.max)/h*Math.min(1,4*dt);v.x*=k;v.z*=k}}
+  if(boost>0)boost-=dt; else{const h=Math.hypot(v.x,v.z); const top=onSlide?clamp(S.max,8,10.5):S.max; if(h>top){const k=1-(h-top)/h*Math.min(1,4*dt);v.x*=k;v.z*=k}}
   v.y-=GRAV*dt; p.addScaledVector(v,dt); if(grounded>0)grounded-=dt;
   for(const s of solids){
     if(s.arc){if(touchArc(s))touch(s);continue}
     const ox=p.x-s.c.x, oz=p.z-s.c.z; if(ox*ox+oz*oz>s.reach*s.reach)continue;
     a.copy(p).sub(s.c).applyQuaternion(s.qi);
-    n.set(a.x-clamp(a.x,-s.h.x,s.h.x),a.y-clamp(a.y,-s.h.y,s.h.y),a.z-clamp(a.z,-s.h.z,s.h.z));
+    if(s.round){const k=s.round==='ball'?Math.min(1,s.r/a.length()):Math.min(1,s.r/Math.hypot(a.x,a.z));n.set(a.x*(1-k),s.round==='ball'?a.y*(1-k):a.y-clamp(a.y,-s.h.y,s.h.y),a.z*(1-k))}
+    else n.set(a.x-clamp(a.x,-s.h.x,s.h.x),a.y-clamp(a.y,-s.h.y,s.h.y),a.z-clamp(a.z,-s.h.z,s.h.z));
     const d=n.length(); if(d>=RAD||d===0)continue;
     n.divideScalar(d).applyQuaternion(s.q); p.addScaledVector(n,RAD-d);
     if(touch(s))break;
   }
   for(const q of pads)if(p.y<q.p.y+1&&Math.abs(across(q))<q.w/2&&Math.abs(ahead(q))<q.l/2){const x=-Math.sin(q.yaw),z=-Math.cos(q.yaw),k=14-(v.x*x+v.z*z);if(k>0){v.x+=k*x;v.z+=k*z}boost=.9}
   for(const c of coins)if(!c.got&&p.distanceToSquared(c.p)<1.1){c.got=true;c.fade=1;c.o.material=M.gold.clone();c.o.material.transparent=true;got++;$('coins').textContent=got+' / '+coins.length}
-  checks.forEach((c,i)=>{if(!c.hit&&grounded>0&&ahead(c)>0&&ahead(c)<6&&Math.abs(across(c))<8){c.hit=true;at=i;c.flags.forEach(f=>f.material.color.copy(lin('#2fbf5b')));toast('Checkpoint')}});
+  if(!onSlide)checks.forEach((c,i)=>{if(!c.hit&&grounded>0&&Math.abs(c.s-prog)<14&&ahead(c)>0&&ahead(c)<6&&Math.abs(across(c))<8){c.hit=true;at=Math.max(at,i);c.flags.forEach(f=>f.material.color.copy(lin('#2fbf5b')));toast('Checkpoint')}});
   if(!moved&&Math.hypot(v.x,v.z)>.3&&hold<=0)moved=true; if(moved&&!race)time+=dt;   // races run on the real clock instead
   if(p.y<low-9||p.y<courseAt(prog).y-5.5){   // the second test stops a fall before it reaches a lower part of a winding course
     falls++;spawn();toast('Back to the flag')}
@@ -572,7 +644,7 @@ for(let i=1;i<=5;i++){const b=document.createElement('button');b.textContent=i;b
   // a run is timed at one speed, so changing it starts the run again
   if(mode==='pause'){reset();mode='ready';snapCam();card(title(),'New speed set. The level starts from the beginning.','Start')}
 };$('speeds').append(b)}
-for(let i=0;i<LEVELS.length;i++){const b=document.createElement('button');b.textContent=i+1;b.setAttribute('aria-label',`Level ${i+1}, ${LEVELS[i].name}`);b.onclick=()=>pickLevel(i);$(i<10?'levels':'levels2').append(b)}
+for(let i=0;i<LEVELS.length;i++){const b=document.createElement('button');b.textContent=i+1;b.setAttribute('aria-label',`Level ${i+1}, ${LEVELS[i].name}`);b.onclick=()=>pickLevel(i);$(['levels','levels2','levels3'][Math.floor(i/10)]).append(b)}
 $('pick').onclick=()=>{$('card').hidden=true;$('lvls').hidden=false};
 $('back').onclick=()=>{$('lvls').hidden=true;$('card').hidden=false};
 function pickLevel(n){cal=null;$('lvls').hidden=true;mode='ready';build(n);store('marble-run-level',n+1);reset();snapCam();marks();card('Level '+(n+1),LEVELS[n].tip||HINTS[n],'Start')}
@@ -854,6 +926,11 @@ function fitScreen(now){
 const SUN=V(-9,26,8);
 function render(dt){
   for(const s of movers)if(s.mesh){s.mesh.position.copy(s.c);s.mesh.quaternion.copy(s.q);if(s.roll)s.mesh.rotation.set(0,s.yaw,s.roll(clock))}
+  for(const s of bouncy){
+    if(s.squash){s.squash=Math.max(0,s.squash-dt/.35);const k=Math.sin(s.squash*Math.PI*3)*s.squash*.28;s.mesh.scale.set(1+k,1-k*.6,1+k)}
+    if(s.hop)s.mesh.rotation.z=-s.c.x/s.r;
+    if(s.coil){s.coil.position.copy(s.c).lerp(s.anchor,.5);s.coil.scale.x=Math.max(.05,s.c.distanceTo(s.anchor))}
+  }
   for(const h of hammers)h.g.rotation.z=h.ang(clock);
   // tall obstacles fade out as the marble rolls through, so they are clear before the camera reaches them
   for(const h of passed){
@@ -897,7 +974,7 @@ $('ct').textContent=level?'Level '+(level+1):'Marble sky run';
 $('go').disabled=false; $('go').textContent='Start'; requestAnimationFrame(frame);
 // arriving from a shared link
 { const code=cleanCode(new URLSearchParams(location.search).get('race')); if(code&&!window.claude){$('rcode').value=code;openRace();$('rt').textContent='Join the race';$('rp').textContent='You have been invited. Add your name and tap Join.'} }
-window.marbleRun={get lock(){return lock},get base(){return base},get race(){return race},marble,get passed(){return passed},p,v,tilt,step,get solids(){return solids},get trail(){return trail},get path(){return path},get goal(){return goal},prog:()=>prog,head:()=>head,courseAt,get checks(){return checks},get coins(){return coins},clock:()=>clock,pickLevel,mode:()=>mode,info:()=>({time,falls,got,at}),surfY:()=>low,setSpeed:i=>{speed=i}};
+window.marbleRun={get lock(){return lock},get base(){return base},get slide(){return slide},onSlide:()=>onSlide,get race(){return race},marble,get passed(){return passed},p,v,tilt,step,get solids(){return solids},get trail(){return trail},get path(){return path},get goal(){return goal},prog:()=>prog,head:()=>head,courseAt,get checks(){return checks},get coins(){return coins},clock:()=>clock,pickLevel,mode:()=>mode,info:()=>({time,falls,got,at}),surfY:()=>low,setSpeed:i=>{speed=i}};
 }
 }
 </script></body></html>
